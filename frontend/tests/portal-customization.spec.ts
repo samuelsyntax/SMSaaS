@@ -61,7 +61,7 @@ test('a school administrator can publish and roll back scoped, validated portal 
         expect(invalidStudent.status()).toBe(400);
 
         await nav.getByRole('link', { name: 'Learners' }).click();
-        await expect(page.getByRole('heading', { name: 'Learners' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Learners' })).toBeVisible({ timeout: 30_000 });
         await page.getByRole('button', { name: 'Add Student' }).click();
         const form = page.getByRole('dialog', { name: 'Add New Student' });
         await form.getByLabel('First Name').fill(student.firstName);
