@@ -1,9 +1,8 @@
 'use client';
 
-import Image from 'next/image';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Box, Button, IconButton, InputAdornment, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, FormControl, FormLabel, IconButton, InputAdornment, OutlinedInput, Stack, Typography } from '@mui/material';
 import { ArrowForward, Visibility, VisibilityOff } from '@mui/icons-material';
 import { useAuthStore } from '@/lib/store';
 import { Brand } from '@/components/layout/Brand';
@@ -30,60 +29,58 @@ export default function LoginPage() {
     }
 
     return (
-        <Box sx={{ minHeight: '100dvh', bgcolor: '#f6f5ee', px: { xs: 2.5, sm: 5, xl: 7 }, pb: { xs: 3, md: 6 } }}>
-            <Box sx={{ maxWidth: 1360, mx: 'auto' }}>
-                <Box component="header" sx={{ display: 'flex', alignItems: 'center', minHeight: { xs: 68, md: 88 },
-                    borderBottom: '1px solid', borderColor: 'divider' }}>
-                    <Brand />
-                </Box>
-                <Box component="main" sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0, 56fr) minmax(0, 44fr)' },
-                    alignItems: 'center', gap: { xs: 4, md: 5.5, lg: 8 }, pt: { xs: 4, sm: 6, md: 5.5 } }}>
-                    <Stack spacing={3} sx={{ maxWidth: 460, width: '100%', mx: 'auto', order: { md: 1 }, pb: { md: 2 } }}>
-                        <Box>
-                            <Typography component="h1" sx={{ fontFamily: displayFont, fontWeight: 525, fontSize: { xs: '2.5rem', sm: '2.85rem', md: '3.2rem' },
-                                letterSpacing: '-.055em', lineHeight: 1.02 }}>Sign in to your portal</Typography>
-                            <Typography color="text.secondary" sx={{ mt: 1.4, lineHeight: 1.65 }}>Use the account provided by your institution.</Typography>
-                        </Box>
-                        {error && <Alert severity="error" onClose={clearError}>{error}</Alert>}
-                        <Stack component="form" onSubmit={submit} spacing={2}>
-                            <TextField label="Email Address" type="email" required disabled={!ready} value={email} onChange={(event) => { setEmail(event.target.value); clearError(); }}
-                                autoComplete="username" sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper' } }} />
-                            <TextField label="Password" required disabled={!ready} type={showPassword ? 'text' : 'password'} inputProps={{ 'aria-label': 'Password' }}
-                                value={password} onChange={(event) => { setPassword(event.target.value); clearError(); }} autoComplete="current-password"
-                                sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper' } }}
-                                InputProps={{ endAdornment: <InputAdornment position="end">
-                                    <IconButton type="button" edge="end" disabled={!ready} aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>
-                                        {showPassword ? <VisibilityOff /> : <Visibility />}
-                                    </IconButton>
-                                </InputAdornment> }}
-                            />
-                            <Button type="submit" variant="contained" size="large" disabled={!ready || isLoading} endIcon={<ArrowForward />}
-                                sx={{ minHeight: 51, bgcolor: 'primary.dark', '& .MuiButton-endIcon': { ml: 'auto' } }}>
+        <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center',
+            px: { xs: 2, sm: 3 }, py: { xs: 4, sm: 6 }, bgcolor: '#f0f2eb' }}>
+            <Stack spacing={3} alignItems="center" sx={{ width: '100%', maxWidth: 474 }}>
+                <Brand />
+                <Box sx={{ width: '100%', bgcolor: '#fffefa', border: '1px solid #d8e1d5',
+                    borderRadius: '20px', overflow: 'hidden', boxShadow: '0 14px 44px #243c2a0d' }}>
+                    <Box sx={{ px: { xs: 2.75, sm: 4.5 }, pt: { xs: 3.5, sm: 4.5 }, pb: { xs: 3, sm: 3.75 } }}>
+                        <Typography component="h1" sx={{ fontFamily: displayFont, fontSize: { xs: '2rem', sm: '2.5rem' },
+                            letterSpacing: '-.055em', fontWeight: 550, lineHeight: 1.05 }}>
+                            Sign in to your portal
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25, lineHeight: 1.65 }}>
+                            Use the account provided by your institution.
+                        </Typography>
+                        <Stack component="form" method="post" onSubmit={submit} spacing={2} sx={{ mt: 3.25 }}>
+                            {error && <Alert severity="error" onClose={clearError}>{error}</Alert>}
+                            <FormControl fullWidth disabled={!ready}>
+                                <FormLabel htmlFor="login-email" sx={{ mb: 0.75, color: 'text.primary', fontSize: '0.875rem', fontWeight: 750 }}>
+                                    Email Address
+                                </FormLabel>
+                                <OutlinedInput id="login-email" type="email" name="email" required value={email}
+                                    placeholder="you@school.edu" autoComplete="username"
+                                    sx={{ '& input::placeholder': { color: 'text.secondary', opacity: 1 } }}
+                                    onChange={(event) => { setEmail(event.target.value); clearError(); }} />
+                            </FormControl>
+                            <FormControl fullWidth disabled={!ready}>
+                                <FormLabel htmlFor="login-password" sx={{ mb: 0.75, color: 'text.primary', fontSize: '0.875rem', fontWeight: 750 }}>
+                                    Password
+                                </FormLabel>
+                                <OutlinedInput id="login-password" name="password" required value={password}
+                                    type={showPassword ? 'text' : 'password'} autoComplete="current-password"
+                                    onChange={(event) => { setPassword(event.target.value); clearError(); }}
+                                    endAdornment={<InputAdornment position="end">
+                                        <IconButton type="button" edge="end" disabled={!ready}
+                                            aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>
+                                            {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                                        </IconButton>
+                                    </InputAdornment>} />
+                            </FormControl>
+                            <Button type="submit" variant="contained" size="large" disabled={!ready || isLoading}
+                                endIcon={<ArrowForward />} sx={{ minHeight: 50, bgcolor: 'primary.dark' }}>
                                 {isLoading ? 'Signing in…' : 'Sign In'}
                             </Button>
                         </Stack>
-                        <Box sx={{ pt: 2.1, borderTop: '1px solid', borderColor: 'divider' }}>
-                            <Typography variant="body2" color="text.secondary">Need access? Contact your institution’s administrator.</Typography>
-                        </Box>
-                    </Stack>
-
-                    <Box component="figure" sx={{ m: 0, maxWidth: { xs: 460, md: 'none' }, width: '100%', mx: 'auto' }}>
-                        <Box sx={{ position: 'relative', overflow: 'hidden', bgcolor: '#d7c4ac', borderRadius: { xs: '14px', md: '22px' },
-                            aspectRatio: { xs: '1.9', md: '1.16', lg: '1.30' } }}>
-                            <Image src="/images/oxford-courtyard.webp" alt="Visitors walking through a stone courtyard in Oxford"
-                                fill sizes="(min-width: 1440px) 740px, (min-width: 900px) 55vw, (min-width: 520px) 460px, 92vw"
-                                style={{ objectFit: 'cover', objectPosition: '59% 83%' }} />
-                        </Box>
-                        <Box component="figcaption" sx={{ mt: 1.1, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 0.5,
-                            fontSize: '0.75rem', color: 'text.secondary' }}>
-                            <span>University courtyard, Oxford</span>
-                            <Box component="a" href="https://unsplash.com/photos/1JlRzC2lawg" sx={{ color: 'inherit', textUnderlineOffset: 3 }}>
-                                Photo by MChe Lee
-                            </Box>
-                        </Box>
                     </Box>
+                    <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 2.75, sm: 4.5 }, py: 2,
+                        borderTop: '1px solid', borderColor: 'divider', bgcolor: '#f6f7f1' }}>
+                        <Box component="span" sx={{ fontWeight: 800, color: 'text.primary' }}>Need access?</Box>{' '}
+                        Contact your institution’s administrator.
+                    </Typography>
                 </Box>
-            </Box>
+            </Stack>
         </Box>
     );
 }
