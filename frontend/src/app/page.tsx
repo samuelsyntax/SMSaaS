@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Box, Button, Container, Stack, Typography } from '@mui/material';
-import { ArrowForward, ArrowOutward, CalendarMonthOutlined, HubOutlined, MenuBookOutlined } from '@mui/icons-material';
+import { Box, Button, Container, Typography } from '@mui/material';
+import { ArrowForward, CalendarMonthOutlined, HubOutlined, MenuBookOutlined } from '@mui/icons-material';
 import { Brand } from '@/components/layout/Brand';
 import { PortalIllustration } from '@/components/layout/PortalIllustration';
 import { displayFont } from '@/components/providers/ThemeProvider';
@@ -19,15 +19,10 @@ export default function Home() {
     const destination = signedIn ? '/dashboard' : '/login';
     return <Box sx={{ minHeight: '100dvh', bgcolor: '#f6f5ee' }}>
         <Container maxWidth={false} sx={{ maxWidth: 1440, px: { xs: 2.5, sm: 5, xl: 7 } }}>
-            <Stack component="header" direction="row" alignItems="center" justifyContent="space-between" gap={2}
-                sx={{ minHeight: { xs: 68, md: 88 }, borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Box component="header"
+                sx={{ display: 'flex', alignItems: 'center', minHeight: { xs: 68, md: 88 }, borderBottom: '1px solid', borderColor: 'divider' }}>
                 <Brand />
-                <Stack component="nav" aria-label="Main navigation" direction="row" alignItems="center" spacing={{ xs: 1, sm: 3 }}>
-                    <Button component="a" href="#capabilities" color="inherit" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>Capabilities</Button>
-                    <Button component={Link} href={destination} variant="outlined" endIcon={<ArrowOutward sx={{ fontSize: '1rem !important' }} />}
-                        sx={{ px: { xs: 1.5, sm: 2.1 }, py: 0.9, borderColor: '#9daea1' }}>{signedIn ? 'My workspace' : 'Sign in'}</Button>
-                </Stack>
-            </Stack>
+            </Box>
             <Box component="main">
                 <Box sx={{ display: 'grid', alignItems: 'center', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0, 45fr) minmax(0, 55fr)' },
                     gap: { xs: 3.75, lg: 6.5 }, pt: { xs: 5.25, sm: 7, md: 6.5 }, pb: { xs: 4, md: 6 } }}>
