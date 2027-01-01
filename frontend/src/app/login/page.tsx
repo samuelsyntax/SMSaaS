@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Box, Button, IconButton, InputAdornment, Stack, TextField, Typography } from '@mui/material';
@@ -7,27 +8,6 @@ import { ArrowForward, Visibility, VisibilityOff } from '@mui/icons-material';
 import { useAuthStore } from '@/lib/store';
 import { Brand } from '@/components/layout/Brand';
 import { displayFont } from '@/components/providers/ThemeProvider';
-
-function EntryArtwork() {
-    return <Box aria-hidden="true" sx={{ display: { xs: 'none', md: 'block' }, position: 'relative', overflow: 'hidden',
-        bgcolor: '#16382e', backgroundImage: 'radial-gradient(ellipse at 80% 25%, #37604c, transparent 68%)' }}>
-        <Box sx={{ position: 'absolute', inset: 0,
-            backgroundImage: 'linear-gradient(#c1dbc219 1px, transparent 1px), linear-gradient(90deg, #c1dbc219 1px, transparent 1px)',
-            backgroundSize: '26px 26px', maskImage: 'linear-gradient(155deg, black, transparent 76%)' }} />
-        <Box sx={{ position: 'absolute', top: '16%', left: '19%', width: '64%', height: '84%',
-            border: '1px solid #b9d1a78c', borderBottom: 0, borderRadius: '52% 52% 0 0 / 32% 32% 0 0',
-            boxShadow: '0 0 0 14px #d4e2b012, 0 0 0 29px #d4e2b00b' }}>
-            <Box sx={{ position: 'absolute', inset: '11% 12% 0', border: '1px solid #acc6a785', borderBottom: 0,
-                borderRadius: '52% 52% 0 0 / 30% 30% 0 0', background: 'linear-gradient(152deg, #b3d0a19c, #396955 57%, #214438)' }} />
-            <Box sx={{ position: 'absolute', inset: '22% 24% 0', borderRadius: '52% 52% 0 0 / 28% 28% 0 0',
-                background: 'linear-gradient(150deg, #f2e9bb, #d9e4af 60%, #a3c294)' }} />
-            <Box sx={{ position: 'absolute', left: '34%', bottom: 0, width: '32%', height: '59%',
-                borderRadius: '52% 52% 0 0 / 24% 24% 0 0', background: 'linear-gradient(150deg, #698f74, #1b3d32 90%)' }} />
-        </Box>
-        <Box sx={{ position: 'absolute', top: '10%', right: '15%', width: 7, height: 7, borderRadius: '50%',
-            bgcolor: '#f4e7b4', boxShadow: '0 0 0 7px #f4e7b42c' }} />
-    </Box>;
-}
 
 export default function LoginPage() {
     const router = useRouter();
@@ -50,17 +30,15 @@ export default function LoginPage() {
     }
 
     return (
-        <Box component="main" sx={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', justifyContent: { sm: 'center' },
-            px: { xs: 2, sm: 4 }, py: { xs: 3, sm: 5 }, bgcolor: '#eef1e9',
-            backgroundImage: 'radial-gradient(ellipse at 88% 14%, #f8f0de, transparent 56%)' }}>
-            <Stack sx={{ width: '100%', maxWidth: { xs: 490, md: 960 }, mx: 'auto' }} spacing={{ xs: 3, md: 2.5 }}>
-                <Brand compact />
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0, 38fr) minmax(0, 62fr)' },
-                    bgcolor: '#fffdf8', border: '1px solid #d6dfd2', borderRadius: { xs: '18px', sm: '24px' }, overflow: 'hidden',
-                    boxShadow: '0 24px 68px -36px #233d3260' }}>
-                    <EntryArtwork />
-                    <Stack spacing={{ xs: 2.75, md: 3.25 }} sx={{ width: '100%', maxWidth: 490, mx: 'auto',
-                        px: { xs: 2.5, sm: 4, md: 5 }, py: { xs: 4, sm: 5.5, md: 7 } }}>
+        <Box sx={{ minHeight: '100dvh', bgcolor: '#f6f5ee', px: { xs: 2.5, sm: 5, xl: 7 }, pb: { xs: 3, md: 6 } }}>
+            <Box sx={{ maxWidth: 1360, mx: 'auto' }}>
+                <Box component="header" sx={{ display: 'flex', alignItems: 'center', minHeight: { xs: 68, md: 88 },
+                    borderBottom: '1px solid', borderColor: 'divider' }}>
+                    <Brand />
+                </Box>
+                <Box component="main" sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0, 56fr) minmax(0, 44fr)' },
+                    alignItems: 'center', gap: { xs: 4, md: 5.5, lg: 8 }, pt: { xs: 4, sm: 6, md: 5.5 } }}>
+                    <Stack spacing={3} sx={{ maxWidth: 460, width: '100%', mx: 'auto', order: { md: 1 }, pb: { md: 2 } }}>
                         <Box>
                             <Typography component="h1" sx={{ fontFamily: displayFont, fontWeight: 525, fontSize: { xs: '2.5rem', sm: '2.85rem', md: '3.2rem' },
                                 letterSpacing: '-.055em', lineHeight: 1.02 }}>Sign in to your portal</Typography>
@@ -88,8 +66,24 @@ export default function LoginPage() {
                             <Typography variant="body2" color="text.secondary">Need access? Contact your institution’s administrator.</Typography>
                         </Box>
                     </Stack>
+
+                    <Box component="figure" sx={{ m: 0, maxWidth: { xs: 460, md: 'none' }, width: '100%', mx: 'auto' }}>
+                        <Box sx={{ position: 'relative', overflow: 'hidden', bgcolor: '#d7c4ac', borderRadius: { xs: '14px', md: '22px' },
+                            aspectRatio: { xs: '1.9', md: '1.16', lg: '1.30' } }}>
+                            <Image src="/images/oxford-courtyard.webp" alt="Visitors walking through a stone courtyard in Oxford"
+                                fill sizes="(min-width: 1440px) 740px, (min-width: 900px) 55vw, (min-width: 520px) 460px, 92vw"
+                                style={{ objectFit: 'cover', objectPosition: '59% 83%' }} />
+                        </Box>
+                        <Box component="figcaption" sx={{ mt: 1.1, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 0.5,
+                            fontSize: '0.75rem', color: 'text.secondary' }}>
+                            <span>University courtyard, Oxford</span>
+                            <Box component="a" href="https://unsplash.com/photos/1JlRzC2lawg" sx={{ color: 'inherit', textUnderlineOffset: 3 }}>
+                                Photo by MChe Lee
+                            </Box>
+                        </Box>
+                    </Box>
                 </Box>
-            </Stack>
+            </Box>
         </Box>
     );
 }
