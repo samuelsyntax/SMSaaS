@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, HttpException, Injectable, NotF
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma';
 import { AuthenticatedUser } from '../common/types';
-import { defaultPortalConfig, PortalConfig, validatePortalConfig } from './portal-config';
+import { canViewPortalSection, defaultPortalConfig, PortalConfig, validatePortalConfig } from './portal-config';
 import { PortalPlanner } from './portal-planner';
 
 @Injectable()
@@ -17,6 +17,44 @@ export class PortalService {
             version: revision?.version ?? 0,
             configuration: revision ? validatePortalConfig(revision.configuration) : defaultPortalConfig,
         };
+    }
+
+    async visibleConfiguration(user: AuthenticatedUser) {
+        const { configuration, version } = await this.current(user.schoolId);
+        return {
+            version, configuration: {
+                ...configuration, sections: configuration.sections.filter(({ audience }) => canViewPortalSection(audience, user.role)),
+            },
+        };
+    }
+
+    private async findSection(user: AuthenticatedUser, key: string) {
+        if (!user.schoolId) throw new NotFoundException('Portal section not found');
+        const { configuration } = await this.visibleConfiguration(user);
+        const section = configuration.sections.find((item) => item.key === key);
+        if (!section) throw new NotFoundException('Portal section not found');
+        return { section, schoolId: user.schoolId };
+    }
+
+    async sectionProgress(user: AuthenticatedUser, key: string) {
+        const { section, schoolId } = await this.findSection(user, key);
+        const completed = await this.prisma.portalTaskCompletion.findMany({
+            where: { schoolId, userId: user.id, sectionKey: key, taskKey: { in: section.tasks.map(({ key }) => key) } },
+            select: { taskKey: true },
+        });
+        return { section, completed: completed.map(({ taskKey }) => taskKey) };
+    }
+
+    async updateSectionTask(user: AuthenticatedUser, key: string, taskKey: string, complete: boolean) {
+        const { section, schoolId } = await this.findSection(user, key);
+        if (!section.tasks.some((task) => task.key === taskKey)) throw new NotFoundException('Checklist item not found');
+        const item = { schoolId, userId: user.id, sectionKey: key, taskKey };
+        if (complete) {
+            await this.prisma.portalTaskCompletion.createMany({ data: [item], skipDuplicates: true });
+        } else {
+            await this.prisma.portalTaskCompletion.deleteMany({ where: item });
+        }
+        return { taskKey, complete };
     }
 
     async preview(user: AuthenticatedUser, prompt: string) {

@@ -25,21 +25,25 @@ const routePermissions: Record<string, Role[]> = {
     '/settings': ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'],
 };
 
+export function roleCanAccessRoute(path: string, role: Role) {
+    const allowed = routePermissions[path];
+    return !allowed || allowed.includes(role);
+}
+
 export function useRouteGuard() {
     const router = useRouter();
     const pathname = usePathname();
     const { user, isHydrated } = useAuthStore();
-    const { configuration } = usePortal();
-    const allowedRoles = routePermissions[pathname];
-    const canAccess = !!user && (!allowedRoles || allowedRoles.includes(user.role)) && portalRouteEnabled(pathname, configuration);
+    const { configuration, isLoading } = usePortal();
+    const canAccess = !!user && roleCanAccessRoute(pathname, user.role) && portalRouteEnabled(pathname, configuration);
 
     useEffect(() => {
-        if (!isHydrated || !user) return;
+        if (!isHydrated || !user || isLoading) return;
 
         if (!canAccess) {
             router.replace('/dashboard');
         }
-    }, [canAccess, user, isHydrated, router]);
+    }, [canAccess, user, isHydrated, isLoading, router]);
 
     return canAccess;
 }

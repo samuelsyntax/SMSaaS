@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { Transform } from 'class-transformer';
-import { IsInt, IsObject, IsString, Length, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsObject, IsString, Length, Min } from 'class-validator';
 import { CurrentUser, Roles } from '../common/decorators';
 import { AuthenticatedUser, Role } from '../common/types';
 import { PortalService } from './portal.service';
@@ -31,6 +31,12 @@ class RestoreDto {
     version: number;
 }
 
+class SectionTaskDto {
+    @Transform(({ obj, key }) => obj[key])
+    @IsBoolean()
+    complete: boolean;
+}
+
 @Controller('portal')
 export class PortalController {
     constructor(private readonly portals: PortalService) {}
@@ -38,7 +44,20 @@ export class PortalController {
     @Get('configuration')
     @Roles(Role.SCHOOL_ADMIN, Role.TEACHER, Role.STUDENT, Role.PARENT)
     current(@CurrentUser() user: AuthenticatedUser) {
-        return this.portals.current(user.schoolId);
+        return this.portals.visibleConfiguration(user);
+    }
+
+    @Get('sections/:key')
+    @Roles(Role.SCHOOL_ADMIN, Role.TEACHER, Role.STUDENT, Role.PARENT)
+    section(@CurrentUser() user: AuthenticatedUser, @Param('key') key: string) {
+        return this.portals.sectionProgress(user, key);
+    }
+
+    @Patch('sections/:key/tasks/:taskKey')
+    @Roles(Role.SCHOOL_ADMIN, Role.TEACHER, Role.STUDENT, Role.PARENT)
+    updateTask(@CurrentUser() user: AuthenticatedUser, @Param('key') key: string,
+        @Param('taskKey') taskKey: string, @Body() dto: SectionTaskDto) {
+        return this.portals.updateSectionTask(user, key, taskKey, dto.complete);
     }
 
     @Get('revisions')

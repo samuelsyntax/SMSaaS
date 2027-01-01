@@ -11,13 +11,24 @@ export interface PortalField {
     required: boolean;
 }
 
+export interface PortalSection {
+    key: string;
+    title: string;
+    description: string;
+    audience: 'everyone' | 'students' | 'guardians' | 'staff' | 'admins';
+    relatedModule: 'none' | keyof PortalConfiguration['features'];
+    tasks: { key: string; title: string }[];
+}
+
 export interface PortalConfiguration {
     title: string;
     welcomeMessage: string;
     theme: 'forest' | 'ocean' | 'plum' | 'slate' | 'terracotta';
+    appearance: { accent: string; monogram: string; navigation: 'sidebar' | 'top'; homeLayout: 'overview' | 'tasks'; banner: 'plain' | 'gradient' | 'pattern' };
     labels: { students: string; teachers: string; classes: string; subjects: string; exams: string; grades: string; payments: string };
-    features: { attendance: boolean; grades: boolean; payments: boolean };
+    features: { attendance: boolean; grades: boolean; payments: boolean; courseRegistration: boolean };
     studentFields: PortalField[];
+    sections: PortalSection[];
 }
 
 export interface PortalState {
@@ -29,15 +40,17 @@ export interface PortalProposal {
     baseVersion: number;
     summary: string;
     configuration: PortalConfiguration;
-    source: 'groq' | 'openai' | 'local';
+    source: 'groq' | 'openai' | 'local' | 'manual';
     notice?: string;
 }
 
 const defaults: PortalConfiguration = {
     title: '', welcomeMessage: '', theme: 'forest',
+    appearance: { accent: '', monogram: '', navigation: 'sidebar', homeLayout: 'overview', banner: 'pattern' },
     labels: { students: 'Students', teachers: 'Teachers', classes: 'Classes', subjects: 'Subjects', exams: 'Exams', grades: 'Grades', payments: 'Fees & Payments' },
-    features: { attendance: true, grades: true, payments: true },
+    features: { attendance: true, grades: true, payments: true, courseRegistration: false },
     studentFields: [],
+    sections: [],
 };
 
 export function usePortal() {
@@ -53,7 +66,7 @@ export function usePortal() {
 
 type ConfiguredFeature = keyof PortalConfiguration['features'];
 const featuresByRoute: Partial<Record<string, ConfiguredFeature>> = {
-    '/attendance': 'attendance', '/grades': 'grades', '/payments': 'payments',
+    '/attendance': 'attendance', '/grades': 'grades', '/payments': 'payments', '/course-registration': 'courseRegistration',
 };
 
 export function portalRouteEnabled(path: string, configuration: PortalConfiguration) {

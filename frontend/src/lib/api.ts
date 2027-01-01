@@ -110,6 +110,9 @@ export const api = {
     previewPortal: (prompt: string) => apiClient.post('/portal/preview', { prompt }),
     publishPortal: (data: object) => apiClient.post('/portal/publish', data),
     restorePortal: (baseVersion: number, version: number) => apiClient.post('/portal/restore', { baseVersion, version }),
+    getPortalSection: (section: string) => apiClient.get(`/portal/sections/${encodeURIComponent(section)}`),
+    updatePortalTask: (section: string, task: string, complete: boolean) =>
+        apiClient.patch(`/portal/sections/${encodeURIComponent(section)}/tasks/${encodeURIComponent(task)}`, { complete }),
     updateSchool: (id: string, data: object) => apiClient.patch(`/schools/${id}`, data),
     deleteSchool: (id: string) => apiClient.delete(`/schools/${id}`),
 
@@ -124,6 +127,7 @@ export const api = {
     getStudents: (params?: object) => apiClient.get('/students', { params }),
     getStudent: (id: string) => apiClient.get(`/students/${id}`),
     createStudent: (data: object) => apiClient.post('/students', data),
+    createGuardian: (studentId: string, data: object) => apiClient.post(`/students/${studentId}/guardians`, data),
     updateStudent: (id: string, data: object) => apiClient.patch(`/students/${id}`, data),
     deleteStudent: (id: string) => apiClient.delete(`/students/${id}`),
     enrollStudent: (data: { studentId: string; classId: string; academicYearId: string }) =>

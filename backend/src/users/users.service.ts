@@ -20,6 +20,9 @@ export class UsersService {
     ) { }
 
     async create(dto: CreateUserDto, currentUser?: AuthenticatedUser) {
+        if (currentUser && currentUser.role !== Role.SUPER_ADMIN && dto.role === Role.SUPER_ADMIN) {
+            throw new ForbiddenException('Only platform administrators can assign this role');
+        }
         // Check if email already exists
         const existingUser = await this.prisma.user.findUnique({
             where: { email: dto.email },
@@ -159,6 +162,9 @@ export class UsersService {
 
     async update(id: string, dto: UpdateUserDto, currentUser: AuthenticatedUser) {
         const user = await this.findOne(id, currentUser);
+        if (currentUser.role !== Role.SUPER_ADMIN && dto.role === Role.SUPER_ADMIN) {
+            throw new ForbiddenException('Only platform administrators can assign this role');
+        }
 
         // Check email uniqueness if changing email
         if (dto.email && dto.email !== user.email) {

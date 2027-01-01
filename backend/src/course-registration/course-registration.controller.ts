@@ -2,12 +2,14 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestj
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles } from '../common/decorators';
 import { AuthenticatedUser, Role } from '../common/types';
+import { RequiresPortalCapability } from '../portal/portal-capability.guard';
 import { CourseOfferingDto, CoursePolicyDto, CourseWindowDto, DepartmentDto, DepartmentReviewerDto, DepartmentStudentDto, RegistrationQueueDto, ReviewRegistrationDto, SubmitRegistrationDto } from './course-registration.dto';
 import { CourseRegistrationService } from './course-registration.service';
 
 @ApiTags('Course registration')
 @ApiBearerAuth()
 @Controller('course-registration')
+@RequiresPortalCapability('courseRegistration')
 export class CourseRegistrationController {
     constructor(private readonly registrations: CourseRegistrationService) {}
 

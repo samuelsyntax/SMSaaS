@@ -74,7 +74,7 @@ export default function PaymentsPage() {
     const catalog = useQuery({
         queryKey: registrationKeys.catalog(user?.id),
         queryFn: registrations.catalog,
-        enabled: creating && user?.role === 'SCHOOL_ADMIN',
+        enabled: creating && user?.role === 'SCHOOL_ADMIN' && configuration.features.courseRegistration,
     });
     const save = useMutation({
         mutationFn: async () => {

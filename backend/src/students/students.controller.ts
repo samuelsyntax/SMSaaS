@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { StudentsService } from './students.service';
-import { CreateStudentDto, StudentQueryDto, UpdateStudentDto } from './dto';
+import { CreateGuardianDto, CreateStudentDto, StudentQueryDto, UpdateStudentDto } from './dto';
 import { Roles, CurrentUser } from '../common/decorators';
 import { SchoolGuard } from '../common/guards';
 import { Role } from '../common/types';
@@ -32,6 +32,12 @@ export class StudentsController {
         @CurrentUser() currentUser: AuthenticatedUser,
     ) {
         return this.studentsService.create(dto, currentUser);
+    }
+
+    @Post(':id/guardians')
+    @Roles(Role.SCHOOL_ADMIN)
+    createGuardian(@Param('id') id: string, @Body() dto: CreateGuardianDto, @CurrentUser() user: AuthenticatedUser) {
+        return this.studentsService.createGuardian(id, dto, user);
     }
 
     @Get()

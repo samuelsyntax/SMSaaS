@@ -15,14 +15,18 @@ export function buildLocalProposal(prompt: string, current: PortalConfig): Propo
         changes.push(`Set the ${theme} theme`);
     }
 
-    const aliases = { attendance: 'attendance', grades: 'grades|grading', payments: 'fees|payments|billing|fees and payments' };
+    const aliases = {
+        attendance: 'attendance', grades: 'grades|grading', payments: 'fees|payments|billing|fees and payments',
+        courseRegistration: 'course registration|registration',
+    };
+    const featureNames = { attendance: 'attendance', grades: 'grades', payments: 'payments', courseRegistration: 'course registration' };
     for (const feature of optionalFeatures) {
         const action = new RegExp(`\\b(hide|disable|show|enable)\\s+(?:the\\s+)?(?:${aliases[feature]})\\b`, 'i').exec(prompt)?.[1].toLowerCase();
         if (!action) continue;
         const next = action === 'show' || action === 'enable';
         if (configuration.features[feature] === next) continue;
         configuration.features[feature] = next;
-        changes.push(`${next ? 'Enable' : 'Hide'} ${feature}`);
+        changes.push(`${next ? 'Enable' : 'Hide'} ${featureNames[feature]}`);
     }
 
     for (const key of Object.keys(configuration.labels) as (keyof PortalConfig['labels'])[]) {
@@ -66,8 +70,11 @@ export function buildLocalProposal(prompt: string, current: PortalConfig): Propo
 }
 
 const instructions = [
-    'Create a proposed school portal configuration. Preserve every current value the request does not change.',
+    'Return JSON with exactly two top-level properties: summary and configuration. Put the complete proposed portal configuration under configuration and a short description under summary.',
+    'Preserve every current value the request does not change.',
     'Use only supported fields. You cannot modify accounts, permissions, tenant records, integrations, code, or payment rules.',
+    'Appearance supports a six-digit hex accent, a monogram of at most four letters or digits, sidebar or top navigation, overview or tasks first on home, and a plain, gradient or pattern banner. Use empty strings for the default accent and monogram.',
+    'Sections are navigable information pages or personal checklists. Each section has a unique lowercase hyphenated key, title, description, an audience, an optional related module represented by "none" when absent, and up to eight tasks with distinct keys. Retain section and task keys when revising a published workflow. Remove a section only when requested.',
     'If a request is unsupported, keep the configuration unchanged and briefly say why. Explain partial support when applicable.',
     'Use short plain-text labels and stable unique snake_case keys for intake fields. Preserve existing student field keys when relabeling.',
 ].join(' ');

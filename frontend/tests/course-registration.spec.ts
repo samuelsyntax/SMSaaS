@@ -43,6 +43,10 @@ test('an institution clears term fees, returns a submission and approves course 
     const reviewerContext = await browser.newContext({ baseURL: test.info().project.use.baseURL });
     try {
         const registrar = await authenticate(request, email('registrar'));
+        const { configuration, version } = await (await request.get('/api/portal/configuration', { headers: registrar })).json();
+        await create(request, '/api/portal/publish', registrar, {
+            baseVersion: version, configuration: { ...configuration, features: { ...configuration.features, courseRegistration: true } },
+        });
         const [student, lecturer, classroom, mathematics, computing, catalogResponse] = await Promise.all([
             create(request, '/api/students', registrar, { email: email('learner'), password, firstName: 'Ada', lastName: 'Okoro' }),
             create(request, '/api/teachers', registrar, { email: email('lecturer'), password, firstName: 'Tunde', lastName: 'Reviewer' }),
@@ -137,7 +141,7 @@ test('an institution clears term fees, returns a submission and approves course 
         const crossTenant = await request.patch(`${path}/queue/${submitted.registration.id}`, {
             headers: anotherSchool, data: { decision: 'APPROVED', version: 1 },
         });
-        expect(crossTenant.status()).toBe(404);
+        expect(crossTenant.status()).toBe(403);
 
         const lecturerPage = await reviewerContext.newPage();
         await signIn(lecturerPage, email('lecturer'));

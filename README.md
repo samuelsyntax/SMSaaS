@@ -73,28 +73,35 @@ After starting the development PostgreSQL instance, build the Nest API and run t
 node --env-file=.env.local scripts/futa-simulation.cjs
 ```
 
-The script starts a temporary API on port 3011 and creates a standalone database named `sms_futa_…` on the local PostgreSQL instance. It verifies tenant isolation, enrollment, attendance, grade publication and payment balances, then writes timings to `.local/futa-simulation-results.json`. The database is retained for inspection.
-
-The first run provisioned 24,001 learners and 490 lecturers across 693 cohorts, with 24,035 attendance records. The measured portion performed 160 HTTP requests with 12 concurrent work items. Local p50 was 298 ms and p95 was 1,072 ms. The test mapped programmes and levels to existing cohorts. FUTA-style course approval, full-payment registration gates, transcript processing and department-level staff permissions are separate workflows.
+The script starts a temporary API on port 3011 and creates a standalone database named `sms_futa_…` on the local PostgreSQL instance. Set `FUTA_SIM_PORT` to use a different local port. It verifies tenant isolation, enrollment, attendance, grade publication, payment balances, fee-gated registration and department approval. Timings are written to `.local/futa-registration-results.json`. The database is retained for inspection.
 
 ### Portal customization
 
-On the `portal-customization-ai` branch, school administrators can open **Portal settings** to request changes to the theme, title, welcome message, module labels, enabled features and student intake fields. A preview shows the proposed settings before they can be published. Publishing updates the current institution's configuration. Restoring a previous version creates a new revision and retains existing data.
+School administrators can open **Portal settings** and make changes in the **Portal designer**. It supports presets, custom colors, a monogram, a welcome banner, navigation placement, dashboard order, module names, enabled modules and student intake fields. Review and publish changes for the current institution. Use **Version history** to restore prior settings. The designer and publishing workflow run without an AI provider.
 
-The API enforces optional attendance, grade and billing capabilities and validates student intake fields against the institution's published configuration. Requests cannot generate application code or alter access roles. Configuration fields and supplied request text are the inputs to the planner. Student records are never retrieved for a proposal.
+Add, reorder or remove **Custom sections** in the designer. Sections can display instructions, link to an enabled module, and contain a personal checklist. Choose an audience for each section. Admins can preview every section in their institution. Removing a section hides its route and keeps previously saved progress available if that revision is restored.
+
+The API enforces optional attendance, grade, billing and course registration capabilities and validates intake fields against the institution's published configuration. The AI assistant can propose the same supported settings and sections for admin review. The provider receives the current configuration and request text.
 
 For hosted AI on a free plan, create a Groq API key and add `PORTAL_AI_PROVIDER=groq` and `GROQ_API_KEY` to `backend/.env.local`, then restart the backend. The adapter defaults to `openai/gpt-oss-20b`. Set `GROQ_MODEL` to use another model that supports strict structured outputs. The planner sends the admin's request and current portal configuration to the selected provider. [Groq API key setup](https://console.groq.com/docs/quickstart) · [Groq rate limits](https://console.groq.com/docs/rate-limits) · [Groq structured outputs](https://console.groq.com/docs/structured-outputs)
 
 Use `PORTAL_AI_PROVIDER=openai` with `OPENAI_API_KEY` to select OpenAI. `PORTAL_AI_MODEL` overrides its default `gpt-5-mini`. Without an explicit selection, the backend tries the configured providers in order of Groq then OpenAI. Set `PORTAL_AI_PROVIDER=local` to run previews offline. A missing provider key or a Groq rate limit also makes local rules available for the supported example requests. All provider responses go through the same configuration validation and require admin review before publishing.
 
-For a school-level rollback, restore a version from **Version history**. To remove the feature from the deployment, run the `smsaas-local-portal` branch. The feature branch migration adds configuration storage and student metadata, so switching branches does not require dropping those records.
+Run `npx playwright test institution-portals-demo.spec.ts --project=chromium --workers=1` to test design, publication and restoration without contacting AI. Use `PORTAL_AI_PROVIDER=local` for the separate `portal-customization.spec.ts` rules-planner test. The backend suite exercises both hosted provider contracts with mocked responses.
 
-Run `npx playwright test portal-customization.spec.ts --project=chromium --workers=1` from `frontend` with the local servers running and the backend set to `PORTAL_AI_PROVIDER=local`. The backend suite exercises both hosted provider contracts with mocked responses.
-The script starts a temporary API on port 3011 and creates a standalone database named `sms_futa_…` on the local PostgreSQL instance. Set `FUTA_SIM_PORT` to use a different local port. It verifies tenant isolation, enrollment, attendance, grade publication and payment balances. The database is retained for inspection.
+### Primary, secondary and university demo portals
+
+Run `node scripts/institution-portals-demo.cjs` from `backend` against the running, seeded local app. Supply the local platform administrator password via `PORTAL_DEMO_ADMIN_PASSWORD`. Set `PORTAL_DEMO_SKIP_AI=1` for an offline run. Otherwise the secondary portal uses a live Groq proposal before its design is published. The script retains the three verified portals and writes their fictional account directory to an ignored `.local/institution-portals-*.json` file.
+
+- **Lagoon Grove Primary** models six year groups, learning areas, class attendance, progress, and family billing. It includes a guardian-only welcome checklist. [Corona Schools primary programme](https://coronaschools.org/victoria-island/)
+- **Cedar Ridge College** models junior and senior secondary forms at a boarding school. It includes attendance, term assessment results, a boarding handbook and an exam checklist. [Loyola Jesuit College](https://loyolajesuit.org/)
+- **Akure Institute of Technology** models a technology university's departments and course offerings. Learners can see term clearance, submit course selections and print approved registration. Reviewers can handle submissions through a departmental queue. [FUTA academic schools](https://schools.futa.edu.ng/) · [FUTA registration guidance](https://firarsapp.futa.edu.ng/apps/admissions)
+
+Set `PORTAL_DEMO_REPORT` to the path of the account directory before running `institution-portals-demo.spec.ts` to verify the demo accounts in the browser.
 
 ### University course registration
 
-This workflow lives on the `university-course-registration` branch. It uses the same institution accounts, subjects, academic terms, enrollments and invoices as the core portal.
+Course registration is off by default. Enable it in **Portal settings** and publish your design. It uses the same institution accounts, subjects, academic terms, enrollments and invoices as the rest of the portal.
 
 1. As a school administrator, open **Course Registration**. Set the credit limit and optionally require term fees to be paid in full.
 2. Add a department, assign enrolled students and appoint lecturers as reviewers. Select the department and term and offer courses from the institution’s subjects.
@@ -105,4 +112,4 @@ The API checks the institution, department, active enrollment, credit limit and 
 
 Run `npx playwright test course-registration.spec.ts --project=chromium --workers=1` from `frontend` against the running local app. Set `PLAYWRIGHT_BASE_URL` if the preview uses a port other than 3000. On this branch the university simulation also exercises fee-gated registration and lecturer approval across its synthetic departments and writes `.local/futa-registration-results.json`.
 
-The course-registration run approved one registration in each of 49 departments against the 24,001-learner dataset. With eight concurrent work items it recorded 394 HTTP requests at a 398 ms local p95. Billing, enrollment, and registration writes coordinate on the affected student row so their checks stay consistent during concurrent requests.
+Billing, enrollment, and registration writes coordinate on the affected student row so their checks stay consistent during concurrent requests.

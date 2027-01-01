@@ -7,8 +7,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
-import { CreateStudentDto, UpdateStudentDto } from './dto';
+import { CreateGuardianDto, CreateStudentDto, UpdateStudentDto } from './dto';
 import { PaginationDto } from '../common/dto';
 import { createPaginatedResult } from '../common/utils';
 import { PaginatedResult, AuthenticatedUser, Role } from '../common/types';
@@ -117,6 +118,36 @@ export class StudentsService {
         });
 
         return result;
+    }
+
+    async createGuardian(studentId: string, dto: CreateGuardianDto, currentUser: AuthenticatedUser) {
+        const schoolId = currentUser.schoolId;
+        if (!schoolId) throw new ForbiddenException('School ID is required');
+        const password = await bcrypt.hash(dto.password, parseInt(this.configService.get('BCRYPT_ROUNDS') || '10'));
+        try {
+            return await this.prisma.$transaction(async (tx) => {
+                const student = await tx.student.findFirst({ where: { id: studentId, schoolId, deletedAt: null }, select: { id: true } });
+                if (!student) throw new NotFoundException('Student not found');
+                const guardian = await tx.parent.create({
+                    data: {
+                        school: { connect: { id: schoolId } },
+                        relationship: dto.relationship.trim(),
+                        user: { create: {
+                            school: { connect: { id: schoolId } }, role: Role.PARENT, email: dto.email.trim().toLowerCase(), password,
+                            firstName: dto.firstName.trim(), lastName: dto.lastName.trim(),
+                        } },
+                        studentLinks: { create: { student: { connect: { id: studentId } } } },
+                    },
+                    select: { id: true, user: { select: { email: true, firstName: true, lastName: true } } },
+                });
+                return guardian;
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new ConflictException('This email already has an account.');
+            }
+            throw error;
+        }
     }
 
     async findAll(

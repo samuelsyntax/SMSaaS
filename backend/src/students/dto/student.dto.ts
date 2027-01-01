@@ -5,6 +5,7 @@ import {
     IsDateString,
     IsEmail,
     IsObject,
+    Length,
     MinLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
@@ -109,4 +110,25 @@ export class UpdateStudentDto extends PartialType(CreateStudentDto) {
     @IsString()
     @MinLength(6)
     password?: string;
+}
+
+export class CreateGuardianDto {
+    @IsEmail()
+    email: string;
+
+    @IsString()
+    @Length(8, 64)
+    password: string;
+
+    @IsString()
+    @Length(1, 80)
+    firstName: string;
+
+    @IsString()
+    @Length(1, 80)
+    lastName: string;
+
+    @IsString()
+    @Length(1, 40)
+    relationship: string;
 }

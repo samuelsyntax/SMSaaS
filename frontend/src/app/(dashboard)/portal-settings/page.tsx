@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,6 +10,7 @@ import {
 import { AutoAwesomeOutlined, HistoryOutlined } from '@mui/icons-material';
 import { api } from '@/lib/api';
 import { PortalConfiguration, PortalProposal, usePortal } from '@/lib/portal';
+import { PortalDesigner, portalFeatures } from './PortalDesigner';
 
 const examples = [
     'Use the ocean theme. Rename students to "Learners".',
@@ -18,7 +19,7 @@ const examples = [
     'Hide payments. Rename classes to "Cohorts".',
     'Set the welcome message to "Course registration is open".',
 ];
-const features = { attendance: 'Attendance', grades: 'Grades', payments: 'Fees & Payments' };
+const appearanceLabels = { accent: 'Custom accent', monogram: 'Monogram', navigation: 'Navigation', homeLayout: 'Home page order', banner: 'Welcome banner' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 interface Revision {
@@ -33,8 +34,11 @@ function describeChanges(current: PortalConfiguration, candidate: PortalConfigur
     if (current.title !== candidate.title) changes.push(candidate.title ? `Portal title → ${candidate.title}` : 'Use the institution name as the title');
     if (current.theme !== candidate.theme) changes.push(`Theme → ${candidate.theme}`);
     if (current.welcomeMessage !== candidate.welcomeMessage) changes.push(candidate.welcomeMessage ? `Welcome message → ${candidate.welcomeMessage}` : 'Clear the welcome message');
-    for (const key of Object.keys(features) as (keyof typeof features)[]) {
-        if (current.features[key] !== candidate.features[key]) changes.push(`${features[key]} → ${candidate.features[key] ? 'Enabled' : 'Hidden and disabled'}`);
+    for (const key of Object.keys(portalFeatures) as (keyof typeof portalFeatures)[]) {
+        if (current.features[key] !== candidate.features[key]) changes.push(`${portalFeatures[key]} → ${candidate.features[key] ? 'Enabled' : 'Hidden and disabled'}`);
+    }
+    for (const key of Object.keys(appearanceLabels) as (keyof typeof appearanceLabels)[]) {
+        if (current.appearance[key] !== candidate.appearance[key]) changes.push(`${appearanceLabels[key]} → ${candidate.appearance[key] || 'Default'}`);
     }
     for (const key of Object.keys(current.labels) as (keyof PortalConfiguration['labels'])[]) {
         if (current.labels[key] !== candidate.labels[key]) changes.push(`${current.labels[key]} → ${candidate.labels[key]}`);
@@ -48,6 +52,18 @@ function describeChanges(current: PortalConfiguration, candidate: PortalConfigur
     for (const field of current.studentFields) {
         if (!candidate.studentFields.some(({ key }) => key === field.key)) changes.push(`Hide student field ${field.label}`);
     }
+    for (const section of candidate.sections) {
+        const previous = current.sections.find(({ key }) => key === section.key);
+        if (!previous || JSON.stringify(previous) !== JSON.stringify(section)) {
+            changes.push(`${previous ? 'Update' : 'Add'} section ${section.title} (${section.audience}, ${section.tasks.length} checklist items)`);
+        }
+    }
+    for (const section of current.sections) {
+        if (!candidate.sections.some(({ key }) => key === section.key)) changes.push(`Remove section ${section.title}`);
+    }
+    const retainedOrder = candidate.sections.filter(({ key }) => current.sections.some((item) => item.key === key)).map(({ key }) => key);
+    const previousOrder = current.sections.filter(({ key }) => retainedOrder.includes(key)).map(({ key }) => key);
+    if (retainedOrder.some((key, index) => key !== previousOrder[index])) changes.push('Reorder custom sections');
     return changes;
 }
 
@@ -58,6 +74,7 @@ export default function PortalSettingsPage() {
     const [proposal, setProposal] = useState<PortalProposal | null>(null);
     const [restoreVersion, setRestoreVersion] = useState<number | null>(null);
     const [notice, setNotice] = useState('');
+    const review = useRef<HTMLDivElement>(null);
     const revisions = useQuery<Revision[]>({
         queryKey: ['portal-revisions'],
         queryFn: async () => (await api.getPortalRevisions()).data,
@@ -96,16 +113,23 @@ export default function PortalSettingsPage() {
         <Stack spacing={3}>
             <Box>
                 <Typography variant="h4" component="h1">Portal settings</Typography>
-                <Typography color="text.secondary" sx={{ mt: 0.75 }}>Describe a change, review its effects and publish it for your institution.</Typography>
+                <Typography color="text.secondary" sx={{ mt: 0.75 }}>Design your workspace, review the settings and publish them for your institution.</Typography>
             </Box>
             {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
             {error && <Alert severity="error">{Array.isArray(message) ? message.join('. ') : message || 'Could not update the portal.'}</Alert>}
+            {portal.data && <PortalDesigner key={portal.version} current={portal.data} onReview={({ configuration, version }) => {
+                publish.reset();
+                preview.reset();
+                setNotice('');
+                setProposal({ baseVersion: version, configuration, source: 'manual', summary: 'Review the settings from your design draft.' });
+                requestAnimationFrame(() => review.current?.scrollIntoView({ block: 'start' }));
+            }} />}
             <Card>
                 <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
                     <Stack spacing={2} component="form" onSubmit={requestPreview}>
                         <Stack direction="row" gap={1.25} alignItems="center">
                             <AutoAwesomeOutlined color="primary" />
-                            <Typography variant="h6" component="h2">Customize your portal</Typography>
+                            <Typography variant="h6" component="h2">Ask AI for a preview</Typography>
                         </Stack>
                         <TextField label="What would you like to change?" value={prompt} multiline minRows={3} required
                             onChange={(event) => setPrompt(event.target.value)} inputProps={{ maxLength: 1_600 }}
@@ -120,15 +144,16 @@ export default function PortalSettingsPage() {
                     </Stack>
                 </CardContent>
             </Card>
-            {proposal && <Card component="section" aria-label="Proposed portal changes">
+            {proposal && <Card ref={review} component="section" aria-label="Proposed portal changes" sx={{ scrollMarginTop: 128 }}>
                 <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
                     <Stack spacing={2}>
                         <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" justifyContent="space-between">
                             <Typography variant="h6" component="h2">Review changes</Typography>
-                            <Chip size="small" label={{ groq: 'AI proposal via Groq', openai: 'AI proposal via OpenAI', local: 'Local rules preview' }[proposal.source]} />
+                            <Chip size="small" label={{ groq: 'AI proposal via Groq', openai: 'AI proposal via OpenAI', local: 'Local rules preview', manual: 'Designer draft' }[proposal.source]} />
                         </Stack>
                         {proposal.notice && <Alert severity="info">{proposal.notice}</Alert>}
                         <Typography>{proposal.summary}</Typography>
+                        {changes.length === 0 && <Typography color="text.secondary">Your draft matches the published settings.</Typography>}
                         {changes.length > 0 && <List dense disablePadding>
                             {changes.map((change) => <ListItem key={change} disableGutters><ListItemText primary={change} /></ListItem>)}
                         </List>}

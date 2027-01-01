@@ -79,6 +79,26 @@ describe('Portal configuration proposals', () => {
         expect(() => validatePortalConfig({ ...defaultPortalConfig, studentFields: [{ ...field, key: 'constructor' }] })).toThrow();
     });
 
+    it('reads older revisions with their original labels and neutral designer defaults', () => {
+        const legacy = {
+            title: 'Existing school', welcomeMessage: 'Welcome', theme: 'plum',
+            labels: defaultPortalConfig.labels, studentFields: [],
+            features: { attendance: true, grades: false, payments: true },
+        };
+        expect(validatePortalConfig(legacy)).toEqual({
+            ...legacy, appearance: defaultPortalConfig.appearance, sections: [], features: { ...legacy.features, courseRegistration: false },
+        });
+        expect(() => validatePortalConfig({ ...legacy, appearance: { ...defaultPortalConfig.appearance, accent: 'url(https://invalid.test)' } })).toThrow();
+    });
+
+    it('requires distinct section keys and task keys within a section', () => {
+        const task = { key: 'check-in', title: 'Confirm check-in' };
+        const section = { key: 'orientation', title: 'Orientation', description: '', audience: 'students', relatedModule: 'none', tasks: [task] };
+        expect(validatePortalConfig({ ...defaultPortalConfig, sections: [section] }).sections).toEqual([section]);
+        expect(() => validatePortalConfig({ ...defaultPortalConfig, sections: [section, section] })).toThrow();
+        expect(() => validatePortalConfig({ ...defaultPortalConfig, sections: [{ ...section, tasks: [task, task] }] })).toThrow();
+    });
+
     it('accepts a validated structured provider response without sending student records', async () => {
         const stub = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({
             output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({

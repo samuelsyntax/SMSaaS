@@ -266,6 +266,11 @@ async function run() {
             }));
         }
         const times = metrics.slice(start).map((item) => item.milliseconds).sort((a, b) => a - b);
+        for (const token of [admin, outside]) {
+            const portal = await call('portal/configuration', { token });
+            portal.configuration.features.courseRegistration = true;
+            await call('portal/publish', { method: 'POST', token, data: { baseVersion: portal.version, configuration: portal.configuration } });
+        }
         const courseRegistration = await registrationLoad(stats, term, admin, outside);
         const summary = {
             database: database.pathname.slice(1), academicUnits: stats.schools, programmes: stats.programmes,

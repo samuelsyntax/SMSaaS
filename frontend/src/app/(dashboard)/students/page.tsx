@@ -22,12 +22,13 @@ import {
     Chip,
 } from '@mui/material';
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
-import { Add as AddIcon, HowToRegOutlined, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import { Add as AddIcon, HowToRegOutlined, PersonAddAltOutlined, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import { api } from '@/lib/api';
 import { Student } from '@/types';
 import { isAxiosError } from 'axios';
 import { EnrollmentDialog } from '@/components/EnrollmentDialog';
+import { GuardianDialog } from '@/components/GuardianDialog';
 import { usePortal } from '@/lib/portal';
 
 interface StudentFormData {
@@ -48,6 +49,8 @@ export default function StudentsPage() {
     const { configuration } = usePortal();
     const canManage = role === 'SCHOOL_ADMIN' || role === 'SUPER_ADMIN';
     const [enrollingStudent, setEnrollingStudent] = useState<Student | null>(null);
+    const [guardianStudent, setGuardianStudent] = useState<Student | null>(null);
+    const [guardianCreated, setGuardianCreated] = useState(false);
     const [openDialog, setOpenDialog] = useState(false);
     const [editingStudent, setEditingStudent] = useState<Student | null>(null);
     const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 });
@@ -185,7 +188,7 @@ export default function StudentsPage() {
         ...(canManage ? [{
             field: 'actions',
             headerName: 'Actions',
-            width: 128,
+            width: role === 'SCHOOL_ADMIN' ? 144 : 128,
             sortable: false,
             renderCell: (params: GridRenderCellParams) => (
                 <Box>
@@ -194,6 +197,11 @@ export default function StudentsPage() {
                             <HowToRegOutlined fontSize="small" />
                         </IconButton>
                     </Tooltip>
+                    {role === 'SCHOOL_ADMIN' && <Tooltip title="Add guardian">
+                        <IconButton aria-label="Add guardian" size="small" onClick={() => { setGuardianCreated(false); setGuardianStudent(params.row); }}>
+                            <PersonAddAltOutlined fontSize="small" />
+                        </IconButton>
+                    </Tooltip>}
                     <Tooltip title="Edit">
                         <IconButton aria-label="Edit student" size="small" onClick={() => handleOpenDialog(params.row)}>
                             <EditIcon fontSize="small" />
@@ -239,6 +247,9 @@ export default function StudentsPage() {
             </Card>
 
             {enrollingStudent && <EnrollmentDialog student={enrollingStudent} onClose={() => setEnrollingStudent(null)} />}
+            {guardianCreated && <Alert severity="success" sx={{ mt: 2 }} onClose={() => setGuardianCreated(false)}>Guardian account created and linked.</Alert>}
+            {guardianStudent && <GuardianDialog student={guardianStudent} onClose={() => setGuardianStudent(null)}
+                onCreated={() => { setGuardianStudent(null); setGuardianCreated(true); }} />}
 
             {/* Create/Edit Dialog */}
             <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>

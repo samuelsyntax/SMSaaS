@@ -102,6 +102,7 @@ model School {
   academicYears   AcademicYear[]
   feeStructures   FeeStructure[]
   portalRevisions PortalRevision[]
+  portalTaskCompletions PortalTaskCompletion[]
   departments     Department[]
   
   @@index([code])
@@ -142,6 +143,7 @@ model User {
   registrationDecisions CourseRegistration[] @relation("CourseRegistrationReviewer")
   attendanceRecords Attendance[] @relation("AttendanceRecorder")
   portalChanges PortalRevision[]
+  portalTaskCompletions PortalTaskCompletion[]
 
   @@index([email])
   @@index([schoolId])
@@ -214,6 +216,20 @@ model PortalRevision {
 
   @@unique([schoolId, version])
   @@map("portal_revisions")
+}
+
+model PortalTaskCompletion {
+  schoolId    String
+  userId      String
+  sectionKey  String
+  taskKey     String
+  completedAt DateTime @default(now())
+  school      School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([schoolId, userId, sectionKey, taskKey])
+  @@index([userId])
+  @@map("portal_task_completions")
 }
 
 /// Teacher - Teacher profile linked to User

@@ -34,6 +34,7 @@ import {
     Book as BookIcon,
     PlaylistAddCheck as CourseRegistrationIcon,
     Assignment as AssignmentIcon,
+    ArticleOutlined as PortalSectionIcon,
     EventNote as EventNoteIcon,
     Grade as GradeIcon,
     Payment as PaymentIcon,
@@ -151,6 +152,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         enabled: !!user?.schoolId && user.role !== 'SUPER_ADMIN',
     });
     const workspaceName = user?.role === 'SUPER_ADMIN' ? 'Platform administration' : configuration.title || school?.name || 'School workspace';
+    const { monogram, navigation } = configuration.appearance;
+    const topNavigation = navigation === 'top' && !isMobile;
+    const sidebarWidth = topNavigation ? 0 : drawerWidth;
 
     const handleDrawerToggle = () => {
         setMobileOpen(!mobileOpen);
@@ -172,14 +176,18 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
     const filteredNavItems = navItems.filter(
         (item) => user && item.roles.includes(user.role) && portalRouteEnabled(item.path, configuration)
-    );
+    ).concat(configuration.sections.map(({ key, title }): NavItem => ({
+        title, path: `/workspace/${key}`, icon: <PortalSectionIcon />, roles: ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'],
+    })));
 
     const drawer = (
         <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
             <Toolbar sx={{ justifyContent: 'space-between', minHeight: { sm: 76 } }}>
                 <Box component={Link} href="/dashboard" sx={{ display: 'flex', gap: 1.25, alignItems: 'center', color: 'inherit', textDecoration: 'none' }}>
-                    <SchoolIcon sx={{ p: 0.7, width: 34, height: 34, borderRadius: 1.5, bgcolor: 'primary.main', color: 'white' }} />
-                    <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 800 }}>SMSaaS</Typography>
+                    <Avatar variant="rounded" sx={{ width: 34, height: 34, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: '0.72rem', fontWeight: 800 }}>
+                        {monogram || <SchoolIcon fontSize="small" />}
+                    </Avatar>
+                    <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 800 }}>{monogram ? 'Workspace' : 'SMSaaS'}</Typography>
                 </Box>
                 {isMobile && (
                     <IconButton aria-label="Close navigation" onClick={handleDrawerToggle}>
@@ -246,8 +254,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             <AppBar
                 position="fixed"
                 sx={{
-                    width: { md: `calc(100% - ${drawerWidth}px)` },
-                    ml: { md: `${drawerWidth}px` },
+                    width: { md: `calc(100% - ${sidebarWidth}px)` },
+                    ml: { md: `${sidebarWidth}px` },
                     bgcolor: 'background.paper',
                     color: 'text.primary',
                     boxShadow: 'none',
@@ -265,11 +273,12 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                     >
                         <MenuIcon />
                     </IconButton>
+                    {topNavigation && monogram && <Avatar variant="rounded" sx={{ mr: 1.5, width: 32, height: 32, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: '0.72rem', fontWeight: 800 }}>{monogram}</Avatar>}
                     <Typography noWrap variant="body2" fontWeight={650} sx={{ minWidth: 0 }}>{workspaceName}</Typography>
                     <Box sx={{ flexGrow: 1 }} />
                     <Tooltip title="Account">
                         <IconButton aria-label="Account" aria-haspopup="menu" aria-expanded={Boolean(anchorEl)} onClick={handleMenuOpen} sx={{ p: 0 }}>
-                            <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main' }}>
+                            <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
                                 {user?.firstName?.[0]}
                                 {user?.lastName?.[0]}
                             </Avatar>
@@ -296,8 +305,20 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                         </MenuItem>
                     </Menu>
                 </Toolbar>
+                {topNavigation && <Box component="nav" aria-label="Workspace navigation"
+                    sx={{ display: 'flex', gap: 0.5, px: 2.5, overflowX: 'auto', minHeight: 44 }}>
+                    {[...filteredNavItems, ...(user?.role === 'SCHOOL_ADMIN' ?
+                        [{ title: 'Portal settings', path: '/portal-settings', icon: <SettingsIcon /> }] : [])].map((item) => (
+                        <ListItemButton key={item.path} component={Link} href={item.path} selected={pathname === item.path}
+                            aria-current={pathname === item.path ? 'page' : undefined}
+                            sx={{ flex: '0 0 auto', whiteSpace: 'nowrap', py: 0.5, borderRadius: '10px 10px 0 0',
+                                '&.Mui-selected': { bgcolor: 'primary.light', color: 'primary.dark' } }}>
+                            <ListItemText primary={portalLabel(item.path, item.title, configuration)} primaryTypographyProps={{ variant: 'body2', fontWeight: 650 }} />
+                        </ListItemButton>
+                    ))}
+                </Box>}
             </AppBar>
-            <Box
+            {!topNavigation && <Box
                 component="nav"
                 aria-label="Workspace navigation"
                 sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}
@@ -336,19 +357,20 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 >
                     {drawer}
                 </Drawer>
-            </Box>
+            </Box>}
             <Box
                 component="main"
                 sx={{
                     flexGrow: 1,
                     p: { xs: 2, sm: 3, lg: 4 },
                     minWidth: 0,
-                    width: { md: `calc(100% - ${drawerWidth}px)` },
+                    width: { md: `calc(100% - ${sidebarWidth}px)` },
                     minHeight: '100vh',
                     bgcolor: 'background.default',
                 }}
             >
                 <Toolbar />
+                {topNavigation && <Box sx={{ height: 44 }} />}
                 {children}
             </Box>
         </Box>
