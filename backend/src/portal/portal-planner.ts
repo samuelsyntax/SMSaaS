@@ -65,45 +65,87 @@ export function buildLocalProposal(prompt: string, current: PortalConfig): Propo
     };
 }
 
+const instructions = [
+    'Create a proposed school portal configuration. Preserve every current value the request does not change.',
+    'Use only supported fields. You cannot modify accounts, permissions, tenant records, integrations, code, or payment rules.',
+    'If a request is unsupported, keep the configuration unchanged and briefly say why. Explain partial support when applicable.',
+    'Use short plain-text labels and stable unique snake_case keys for intake fields. Preserve existing student field keys when relabeling.',
+].join(' ');
+
+const { $schema, ...schema } = z.toJSONSchema(proposalSchema, { target: 'draft-7' });
+const structuredProposal = { name: 'portal_proposal', strict: true, schema };
+
+type PlannerProposal = Proposal & { source: 'groq' | 'openai' | 'local'; notice?: string };
+
 @Injectable()
 export class PortalPlanner {
     constructor(private readonly config: ConfigService) {}
 
-    async propose(prompt: string, current: PortalConfig): Promise<Proposal & { source: 'openai' | 'local' }> {
-        const apiKey = this.config.get<string>('OPENAI_API_KEY');
+    async propose(prompt: string, current: PortalConfig): Promise<PlannerProposal> {
+        const groqKey = this.config.get<string>('GROQ_API_KEY')?.trim();
+        const openaiKey = this.config.get<string>('OPENAI_API_KEY')?.trim();
+        const provider = this.config.get<string>('PORTAL_AI_PROVIDER')?.trim()
+            || (groqKey ? 'groq' : openaiKey ? 'openai' : 'local');
+
+        if (provider === 'local') return { ...buildLocalProposal(prompt, current), source: 'local' };
+        if (provider !== 'groq' && provider !== 'openai') {
+            throw new ServiceUnavailableException('The portal AI provider setting is invalid.');
+        }
+
+        const isGroq = provider === 'groq';
+        const apiKey = isGroq ? groqKey : openaiKey;
         if (!apiKey) return { ...buildLocalProposal(prompt, current), source: 'local' };
+
+        const input = JSON.stringify({ request: prompt, current });
+        const endpoint = isGroq ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/responses';
+        const groqModel = this.config.get<string>('GROQ_MODEL')?.trim() || 'openai/gpt-oss-20b';
+        const body = isGroq ? {
+            model: groqModel,
+            ...(groqModel.startsWith('openai/gpt-oss-') && { reasoning_effort: 'low' }),
+            max_completion_tokens: 2_500,
+            messages: [{ role: 'system', content: instructions }, { role: 'user', content: input }],
+            response_format: { type: 'json_schema', json_schema: structuredProposal },
+        } : {
+            model: this.config.get<string>('PORTAL_AI_MODEL') || 'gpt-5-mini',
+            store: false,
+            max_output_tokens: 2_500,
+            instructions,
+            input,
+            text: { format: { type: 'json_schema', ...structuredProposal } },
+        };
 
         let response: Response;
         try {
-            response = await fetch('https://api.openai.com/v1/responses', {
+            response = await fetch(endpoint, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    model: this.config.get<string>('PORTAL_AI_MODEL') || 'gpt-5-mini',
-                    store: false,
-                    max_output_tokens: 2_500,
-                    instructions: [
-                        'Create a proposed school portal configuration. Preserve every current value the request does not change.',
-                        'Use only supported fields. You cannot modify accounts, permissions, tenant records, integrations, code, or payment rules.',
-                        'If a request is unsupported, keep the configuration unchanged and briefly say why. Explain partial support when applicable.',
-                        'Use short plain-text labels and stable unique snake_case keys for intake fields. Preserve existing student field keys when relabeling.',
-                    ].join(' '),
-                    input: JSON.stringify({ request: prompt, current }),
-                    text: { format: { type: 'json_schema', name: 'portal_proposal', strict: true, schema: z.toJSONSchema(proposalSchema, { target: 'draft-7' }) } },
-                }),
+                body: JSON.stringify(body),
                 signal: AbortSignal.timeout(30_000),
             });
         } catch {
             throw new ServiceUnavailableException('The AI provider could not be reached.');
         }
-        if (!response.ok) throw new ServiceUnavailableException('The AI provider could not create a proposal.');
 
-        const payload = await response.json();
-        const output = payload.output?.find((item: { type: string }) => item.type === 'message')
-            ?.content?.find((item: { type: string }) => item.type === 'output_text')?.text;
+        if (isGroq && response.status === 429) {
+            await response.body?.cancel().catch(() => undefined);
+            return {
+                ...buildLocalProposal(prompt, current),
+                source: 'local',
+                notice: 'Groq reached its usage limit. This preview uses local rules. Try the AI preview again later.',
+            };
+        }
+        if (!response.ok) {
+            await response.body?.cancel().catch(() => undefined);
+            throw new ServiceUnavailableException('The AI provider could not create a proposal.');
+        }
+
         try {
+            const payload = await response.json();
+            const output = isGroq ? payload.choices?.[0]?.message?.content
+                : payload.output?.find((item: { type: string }) => item.type === 'message')
+                    ?.content?.find((item: { type: string }) => item.type === 'output_text')?.text;
             const proposal = proposalSchema.parse(JSON.parse(output));
-            return { summary: proposal.summary, configuration: validatePortalConfig(proposal.configuration), source: 'openai' };
+            return { summary: proposal.summary, configuration: validatePortalConfig(proposal.configuration), source: provider };
         } catch {
             throw new ServiceUnavailableException('The AI provider did not return a valid portal proposal.');
         }

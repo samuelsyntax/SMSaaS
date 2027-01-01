@@ -125,8 +125,9 @@ export default function PortalSettingsPage() {
                     <Stack spacing={2}>
                         <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" justifyContent="space-between">
                             <Typography variant="h6" component="h2">Review changes</Typography>
-                            <Chip size="small" label={proposal.source === 'openai' ? 'AI proposal' : 'Local rules preview'} />
+                            <Chip size="small" label={{ groq: 'AI proposal via Groq', openai: 'AI proposal via OpenAI', local: 'Local rules preview' }[proposal.source]} />
                         </Stack>
+                        {proposal.notice && <Alert severity="info">{proposal.notice}</Alert>}
                         <Typography>{proposal.summary}</Typography>
                         {changes.length > 0 && <List dense disablePadding>
                             {changes.map((change) => <ListItem key={change} disableGutters><ListItemText primary={change} /></ListItem>)}

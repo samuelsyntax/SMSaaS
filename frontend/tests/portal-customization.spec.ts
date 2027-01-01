@@ -43,6 +43,7 @@ test('a school administrator can publish and roll back scoped, validated portal 
         ].join(' '));
         await page.getByRole('button', { name: 'Preview changes' }).click();
         await expect(page.getByRole('heading', { name: 'Review changes' })).toBeVisible();
+        await expect(page.getByText('Local rules preview', { exact: true })).toBeVisible();
         await expect(nav.getByRole('link', { name: 'Students', exact: true })).toBeVisible();
         await expect(nav.getByRole('link', { name: 'Fees & Payments' })).toBeVisible();
         await page.getByRole('button', { name: 'Publish changes' }).click();

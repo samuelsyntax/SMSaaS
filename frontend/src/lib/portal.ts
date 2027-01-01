@@ -29,7 +29,8 @@ export interface PortalProposal {
     baseVersion: number;
     summary: string;
     configuration: PortalConfiguration;
-    source: 'openai' | 'local';
+    source: 'groq' | 'openai' | 'local';
+    notice?: string;
 }
 
 const defaults: PortalConfiguration = {

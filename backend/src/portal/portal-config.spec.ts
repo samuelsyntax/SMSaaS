@@ -86,13 +86,70 @@ describe('Portal configuration proposals', () => {
             }) }] }],
         })));
         try {
-            const planner = new PortalPlanner(new ConfigService({ OPENAI_API_KEY: 'test-only-fake-key' }));
+            const planner = new PortalPlanner(new ConfigService({ PORTAL_AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test-only-fake-key' }));
             const result = await planner.propose('Make the colors blue', defaultPortalConfig);
             expect(result.source).toBe('openai');
             expect(result.configuration.theme).toBe('ocean');
             const body = JSON.parse(stub.mock.calls[0][1]?.body as string);
             expect(body).toMatchObject({ store: false, text: { format: { type: 'json_schema', strict: true } } });
             expect(Object.keys(JSON.parse(body.input))).toEqual(['request', 'current']);
+        } finally {
+            stub.mockRestore();
+        }
+    });
+
+    it('uses Groq with strict output and a model independent of the OpenAI setting', async () => {
+        const proposal = { summary: 'Set the ocean theme.', configuration: { ...defaultPortalConfig, theme: 'ocean' } };
+        const stub = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+            choices: [{ message: { content: JSON.stringify(proposal) } }],
+        })));
+        try {
+            const planner = new PortalPlanner(new ConfigService({
+                PORTAL_AI_PROVIDER: 'groq', GROQ_API_KEY: 'fake-groq-key', OPENAI_API_KEY: 'fake-openai-key',
+                PORTAL_AI_MODEL: 'gpt-5.4-mini',
+            }));
+            await expect(planner.propose('Make the colors blue', defaultPortalConfig))
+                .resolves.toEqual({ ...proposal, source: 'groq' });
+            expect(stub).toHaveBeenCalledWith('https://api.groq.com/openai/v1/chat/completions', expect.objectContaining({
+                headers: expect.objectContaining({ Authorization: 'Bearer fake-groq-key' }),
+            }));
+            const body = JSON.parse(stub.mock.calls[0][1]?.body as string);
+            expect(body).toMatchObject({
+                model: 'openai/gpt-oss-20b',
+                response_format: {
+                    type: 'json_schema',
+                    json_schema: { strict: true, schema: { additionalProperties: false, required: ['summary', 'configuration'] } },
+                },
+            });
+            expect(JSON.parse(body.messages[1].content)).toEqual({ request: 'Make the colors blue', current: defaultPortalConfig });
+        } finally {
+            stub.mockRestore();
+        }
+    });
+
+    it('keeps local previews available and labels them when the Groq limit is reached', async () => {
+        const stub = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status: 429 }));
+        try {
+            const planner = new PortalPlanner(new ConfigService({ PORTAL_AI_PROVIDER: 'groq', GROQ_API_KEY: 'fake-groq-key' }));
+            await expect(planner.propose('Use the ocean theme', defaultPortalConfig)).resolves.toMatchObject({
+                source: 'local', notice: expect.stringContaining('usage limit'), configuration: { theme: 'ocean' },
+            });
+            expect(stub).toHaveBeenCalledTimes(1);
+        } finally {
+            stub.mockRestore();
+        }
+    });
+
+    it('rejects an invalid configuration even when it comes from Groq', async () => {
+        const stub = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+            choices: [{ message: { content: JSON.stringify({
+                summary: 'Set title.', configuration: { ...defaultPortalConfig, title: '<b>Title</b>' },
+            }) } }],
+        })));
+        try {
+            const planner = new PortalPlanner(new ConfigService({ PORTAL_AI_PROVIDER: 'groq', GROQ_API_KEY: 'fake-groq-key' }));
+            await expect(planner.propose('Change the portal title', defaultPortalConfig))
+                .rejects.toThrow('The AI provider did not return a valid portal proposal.');
         } finally {
             stub.mockRestore();
         }
