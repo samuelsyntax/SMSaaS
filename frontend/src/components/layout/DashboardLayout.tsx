@@ -18,6 +18,7 @@ import {
     ListItemButton,
     ListItemIcon,
     ListItemText,
+    ListSubheader,
     Avatar,
     Menu,
     MenuItem,
@@ -40,14 +41,22 @@ import {
     Payment as PaymentIcon,
     Assessment as AssessmentIcon,
     Settings as SettingsIcon,
+    PersonOutline as AccountIcon,
     Logout as LogoutIcon,
     ChevronLeft as ChevronLeftIcon,
 } from '@mui/icons-material';
 import { useAuthStore } from '@/lib/store';
 import { portalLabel, portalRouteEnabled, usePortal } from '@/lib/portal';
 import { Role } from '@/types';
+import { Brand } from './Brand';
 
-const drawerWidth = 244;
+const drawerWidth = 236;
+const sidebarLinkStyle = {
+    px: 1.4, py: 0.55, minHeight: 40, borderRadius: 1.5, color: 'text.secondary',
+    '&:hover': { bgcolor: 'action.hover', color: 'text.primary' },
+    '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.light', color: 'primary.dark' },
+    '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: -2 },
+};
 
 interface NavItem {
     title: string;
@@ -174,89 +183,73 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         router.replace('/login');
     };
 
-    const filteredNavItems = navItems.filter(
+    const baseItems = navItems.filter(
         (item) => user && item.roles.includes(user.role) && portalRouteEnabled(item.path, configuration)
-    ).concat(configuration.sections.map(({ key, title }): NavItem => ({
+    );
+    const customItems = configuration.sections.map(({ key, title }): NavItem => ({
         title, path: `/workspace/${key}`, icon: <PortalSectionIcon />, roles: ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'],
-    })));
+    }));
+    const operations = ['/attendance', '/payments', '/reports'];
+    const overview = baseItems.filter(({ path }) => path === '/dashboard' || path === '/schools');
+    const groups = [
+        { items: overview },
+        { title: 'Academics', items: baseItems.filter((item) => !overview.includes(item) && !operations.includes(item.path)) },
+        { title: 'Operations', items: baseItems.filter(({ path }) => operations.includes(path)) },
+        { title: 'Custom sections', items: customItems },
+    ];
+    const settings = user?.role === 'SCHOOL_ADMIN' ? [{ title: 'Portal settings', path: '/portal-settings', icon: <SettingsIcon /> }] : [];
+
+    function sidebarItem(item: Pick<NavItem, 'title' | 'path' | 'icon'>) {
+        return <ListItem key={item.path} disablePadding sx={{ mb: 0.25 }}>
+            <ListItemButton component={Link} href={item.path} aria-current={pathname === item.path ? 'page' : undefined}
+                selected={pathname === item.path} onClick={() => setMobileOpen(false)} sx={sidebarLinkStyle}>
+                <ListItemIcon sx={{ minWidth: 32, color: 'inherit', '& > svg': { fontSize: 19 } }}>{item.icon}</ListItemIcon>
+                <ListItemText primary={portalLabel(item.path, item.title, configuration)}
+                    primaryTypographyProps={{ variant: 'body2', fontWeight: 700, sx: { overflowWrap: 'anywhere' } }} />
+            </ListItemButton>
+        </ListItem>;
+    }
 
     const drawer = (
         <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-            <Toolbar sx={{ justifyContent: 'space-between', minHeight: { sm: 76 } }}>
-                <Box component={Link} href="/dashboard" sx={{ display: 'flex', gap: 1.25, alignItems: 'center', color: 'inherit', textDecoration: 'none' }}>
+            <Toolbar sx={{ justifyContent: 'space-between', mb: 0.75 }}>
+                {monogram ? <Box component={Link} href="/dashboard" sx={{ display: 'flex', gap: 1.25, alignItems: 'center', color: 'inherit', textDecoration: 'none' }}>
                     <Avatar variant="rounded" sx={{ width: 34, height: 34, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: '0.72rem', fontWeight: 800 }}>
-                        {monogram || <SchoolIcon fontSize="small" />}
+                        {monogram}
                     </Avatar>
-                    <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 800 }}>{monogram ? 'Workspace' : 'SMSaaS'}</Typography>
-                </Box>
+                    <Typography noWrap component="span" sx={{ fontWeight: 800 }}>Workspace</Typography>
+                </Box> : <Brand href="/dashboard" compact />}
                 {isMobile && (
                     <IconButton aria-label="Close navigation" onClick={handleDrawerToggle}>
                         <ChevronLeftIcon />
                     </IconButton>
                 )}
             </Toolbar>
-            <Divider />
-            <List sx={{ flex: 1, px: 1.5, py: 2 }}>
-                {filteredNavItems.map((item) => (
-                    <ListItem key={item.path} disablePadding sx={{ mb: 0.5 }}>
-                        <ListItemButton
-                            component={Link}
-                            href={item.path}
-                            aria-current={pathname === item.path ? 'page' : undefined}
-                            selected={pathname === item.path}
-                            onClick={() => {
-                                if (isMobile) setMobileOpen(false);
-                            }}
-                            sx={{
-                                borderRadius: 2,
-                                '&.Mui-selected': {
-                                    backgroundColor: 'primary.light',
-                                    color: 'primary.dark',
-                                    '& .MuiListItemIcon-root': { color: 'primary.main' },
-                                    '&:hover': { backgroundColor: 'primary.light' },
-                                },
-                            }}
-                        >
-                            <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
-                            <ListItemText primary={portalLabel(item.path, item.title, configuration)} />
-                        </ListItemButton>
-                    </ListItem>
-                ))}
-            </List>
-            <Divider />
-            <List sx={{ px: 1.5, pb: 2 }}>
-                {user?.role === 'SCHOOL_ADMIN' && <ListItem disablePadding>
-                    <ListItemButton component={Link} href="/portal-settings" selected={pathname === '/portal-settings'}
-                        onClick={() => setMobileOpen(false)} sx={{ borderRadius: 2 }}>
-                        <ListItemIcon sx={{ minWidth: 40 }}><SettingsIcon /></ListItemIcon>
-                        <ListItemText primary="Portal settings" />
-                    </ListItemButton>
-                </ListItem>}
-                <ListItem disablePadding>
-                    <ListItemButton
-                        component={Link}
-                        href="/profile"
-                        onClick={() => setMobileOpen(false)}
-                        sx={{ borderRadius: 2 }}
-                    >
-                        <ListItemIcon sx={{ minWidth: 40 }}>
-                            <SettingsIcon />
-                        </ListItemIcon>
-                        <ListItemText primary="My account" />
-                    </ListItemButton>
-                </ListItem>
+            <Box sx={{ flex: 1, px: 1.4, pb: 1 }}>
+                {groups.filter(({ items }) => items.length > 0).map(({ title, items }) =>
+                    <List key={title ?? 'overview'} disablePadding subheader={title &&
+                        <ListSubheader disableSticky sx={{ bgcolor: 'transparent', mt: 1.2, px: 1.4, lineHeight: '27px', fontSize: '0.72rem', fontWeight: 800 }}>
+                            {title}
+                        </ListSubheader>}>{items.map(sidebarItem)}</List>)}
+            </Box>
+            <List sx={{ mx: 1.4, py: 1.25, borderTop: '1px solid', borderColor: 'divider' }}>
+                {settings.map(sidebarItem)}
+                {sidebarItem({ title: 'My account', path: '/profile', icon: <AccountIcon /> })}
             </List>
         </Box>
     );
 
     return (
         <Box sx={{ display: 'flex' }}>
+            <Box component="a" href="#workspace-content" sx={{ position: 'fixed', zIndex: (mui) => mui.zIndex.modal + 1, top: 8, left: 8,
+                transform: 'translateY(-200%)', bgcolor: 'background.paper', color: 'primary.dark', p: 1.5, borderRadius: 1,
+                '&:focus': { transform: 'translateY(0)' } }}>Skip to content</Box>
             <AppBar
                 position="fixed"
                 sx={{
                     width: { md: `calc(100% - ${sidebarWidth}px)` },
                     ml: { md: `${sidebarWidth}px` },
-                    bgcolor: 'background.paper',
+                    bgcolor: 'background.default',
                     color: 'text.primary',
                     boxShadow: 'none',
                     borderBottom: '1px solid',
@@ -274,10 +267,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                         <MenuIcon />
                     </IconButton>
                     {topNavigation && monogram && <Avatar variant="rounded" sx={{ mr: 1.5, width: 32, height: 32, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: '0.72rem', fontWeight: 800 }}>{monogram}</Avatar>}
-                    <Typography noWrap variant="body2" fontWeight={650} sx={{ minWidth: 0 }}>{workspaceName}</Typography>
+                    <Typography noWrap variant="body2" fontWeight={800} sx={{ minWidth: 0 }}>{workspaceName}</Typography>
                     <Box sx={{ flexGrow: 1 }} />
                     <Tooltip title="Account">
-                        <IconButton aria-label="Account" aria-haspopup="menu" aria-expanded={Boolean(anchorEl)} onClick={handleMenuOpen} sx={{ p: 0 }}>
+                        <IconButton aria-label="Account" aria-haspopup="menu" aria-expanded={Boolean(anchorEl)} onClick={handleMenuOpen}
+                            sx={{ p: 0.5, minWidth: 44, minHeight: 44 }}>
                             <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
                                 {user?.firstName?.[0]}
                                 {user?.lastName?.[0]}
@@ -307,8 +301,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 </Toolbar>
                 {topNavigation && <Box component="nav" aria-label="Workspace navigation"
                     sx={{ display: 'flex', gap: 0.5, px: 2.5, overflowX: 'auto', minHeight: 44 }}>
-                    {[...filteredNavItems, ...(user?.role === 'SCHOOL_ADMIN' ?
-                        [{ title: 'Portal settings', path: '/portal-settings', icon: <SettingsIcon /> }] : [])].map((item) => (
+                    {[...baseItems, ...customItems, ...settings].map((item) => (
                         <ListItemButton key={item.path} component={Link} href={item.path} selected={pathname === item.path}
                             aria-current={pathname === item.path ? 'page' : undefined}
                             sx={{ flex: '0 0 auto', whiteSpace: 'nowrap', py: 0.5, borderRadius: '10px 10px 0 0',
@@ -319,8 +312,6 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 </Box>}
             </AppBar>
             {!topNavigation && <Box
-                component="nav"
-                aria-label="Workspace navigation"
                 sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}
             >
                 {/* Mobile drawer */}
@@ -328,6 +319,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                     variant="temporary"
                     open={mobileOpen}
                     onClose={handleDrawerToggle}
+                    PaperProps={{ component: 'nav', 'aria-label': 'Workspace navigation' }}
                     ModalProps={{ keepMounted: true }}
                     sx={{
                         display: { xs: 'block', md: 'none' },
@@ -344,6 +336,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 {/* Desktop drawer */}
                 <Drawer
                     variant="permanent"
+                    PaperProps={{ component: 'nav', 'aria-label': 'Workspace navigation' }}
                     sx={{
                         display: { xs: 'none', md: 'block' },
                         '& .MuiDrawer-paper': {
@@ -360,6 +353,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             </Box>}
             <Box
                 component="main"
+                id="workspace-content"
+                tabIndex={-1}
                 sx={{
                     flexGrow: 1,
                     p: { xs: 2, sm: 3, lg: 4 },

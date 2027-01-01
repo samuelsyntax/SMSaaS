@@ -1,6 +1,8 @@
 import { Metadata } from 'next';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { QueryProvider } from '@/components/providers/QueryProvider';
+import '@fontsource-variable/manrope';
+import '@fontsource-variable/fraunces';
 
 export const metadata: Metadata = {
     title: 'SMSaaS | School portals',
