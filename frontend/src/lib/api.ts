@@ -121,6 +121,8 @@ export const api = {
     createStudent: (data: object) => apiClient.post('/students', data),
     updateStudent: (id: string, data: object) => apiClient.patch(`/students/${id}`, data),
     deleteStudent: (id: string) => apiClient.delete(`/students/${id}`),
+    enrollStudent: (data: { studentId: string; classId: string; academicYearId: string }) =>
+        apiClient.post('/enrollments', data),
 
     // Teachers
     getTeachers: (params?: object) => apiClient.get('/teachers', { params }),

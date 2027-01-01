@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { CreateAttendanceDto, UpdateAttendanceDto, BulkAttendanceDto } from './dto';
 import { PaginationDto } from '../common/dto';
@@ -9,86 +10,58 @@ import { PaginatedResult, AuthenticatedUser, Role } from '../common/types';
 export class AttendanceService {
     constructor(private readonly prisma: PrismaService) { }
 
-    async create(dto: CreateAttendanceDto, currentUser: AuthenticatedUser) {
-        // Get teacher ID
-        const teacher = await this.prisma.teacher.findFirst({
-            where: { userId: currentUser.id },
-        });
-
-        if (!teacher && currentUser.role !== Role.SUPER_ADMIN && currentUser.role !== Role.SCHOOL_ADMIN) {
-            throw new ForbiddenException('Only teachers can mark attendance');
-        }
-
-        const markedById = teacher?.id || '';
-
-        // Upsert attendance (update if exists for same student/class/date)
-        return this.prisma.attendance.upsert({
+    private async record(
+        tx: Prisma.TransactionClient,
+        classId: string,
+        date: string,
+        entries: BulkAttendanceDto['attendances'],
+        user: AuthenticatedUser,
+    ) {
+        const classroom = await tx.class.findFirst({
             where: {
-                studentId_classId_date: {
-                    studentId: dto.studentId,
-                    classId: dto.classId,
-                    date: new Date(dto.date),
-                },
+                id: classId, deletedAt: null,
+                ...(user.role !== Role.SUPER_ADMIN && { schoolId: user.schoolId! }),
             },
-            create: {
-                studentId: dto.studentId,
-                classId: dto.classId,
-                date: new Date(dto.date),
-                status: dto.status,
-                remarks: dto.remarks,
-                markedById,
-            },
-            update: {
-                status: dto.status,
-                remarks: dto.remarks,
-            },
-            include: {
-                student: {
-                    include: { user: { select: { firstName: true, lastName: true } } },
-                },
-            },
+            select: { schoolId: true },
         });
+        if (!classroom) throw new NotFoundException('Class not found');
+
+        const studentIds = [...new Set(entries.map((entry) => entry.studentId))];
+        if (!entries.length || studentIds.length !== entries.length || await tx.student.count({
+            where: { id: { in: studentIds }, schoolId: classroom.schoolId, currentClassId: classId, deletedAt: null },
+        }) !== studentIds.length) throw new BadRequestException('Select each enrolled student once');
+
+        const teacher = await tx.teacher.findFirst({
+            where: { userId: user.id, schoolId: classroom.schoolId, deletedAt: null },
+            select: { id: true },
+        });
+        if (!teacher && user.role === Role.TEACHER) throw new ForbiddenException('Teacher profile is unavailable');
+
+        const attendanceDate = new Date(date.slice(0, 10));
+        return Promise.all(entries.map((entry) => {
+            const identity = { studentId: entry.studentId, classId, date: attendanceDate };
+            const values = { status: entry.status, remarks: entry.remarks, markedById: teacher?.id ?? null, markedByUserId: user.id };
+            return tx.attendance.upsert({
+                where: { studentId_classId_date: identity },
+                create: { ...identity, ...values },
+                update: values,
+                include: { student: { include: { user: { select: { firstName: true, lastName: true } } } } },
+            });
+        }));
+    }
+
+    async create(dto: CreateAttendanceDto, currentUser: AuthenticatedUser) {
+        const [record] = await this.prisma.$transaction((tx) =>
+            this.record(tx, dto.classId, dto.date, [dto], currentUser),
+        );
+        return record;
     }
 
     async bulkCreate(dto: BulkAttendanceDto, currentUser: AuthenticatedUser) {
-        const teacher = await this.prisma.teacher.findFirst({
-            where: { userId: currentUser.id },
-        });
-
-        if (!teacher && currentUser.role !== Role.SUPER_ADMIN && currentUser.role !== Role.SCHOOL_ADMIN) {
-            throw new ForbiddenException('Only teachers can mark attendance');
-        }
-
-        const markedById = teacher?.id || '';
-        const date = new Date(dto.date);
-
-        const results = await Promise.all(
-            dto.attendances.map((item) =>
-                this.prisma.attendance.upsert({
-                    where: {
-                        studentId_classId_date: {
-                            studentId: item.studentId,
-                            classId: dto.classId,
-                            date,
-                        },
-                    },
-                    create: {
-                        studentId: item.studentId,
-                        classId: dto.classId,
-                        date,
-                        status: item.status,
-                        remarks: item.remarks,
-                        markedById,
-                    },
-                    update: {
-                        status: item.status,
-                        remarks: item.remarks,
-                    },
-                }),
-            ),
+        const records = await this.prisma.$transaction((tx) =>
+            this.record(tx, dto.classId, dto.date, dto.attendances, currentUser),
         );
-
-        return { count: results.length, message: 'Attendance marked successfully' };
+        return { count: records.length, message: 'Attendance marked successfully' };
     }
 
     async findAll(

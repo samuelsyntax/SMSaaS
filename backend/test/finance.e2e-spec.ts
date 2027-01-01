@@ -27,7 +27,7 @@ describe('Finance (e2e)', () => {
         prisma = app.get<PrismaService>(PrismaService);
 
         // Get Academic Year
-        const academicYear = await prisma.academicYear.findFirst();
+        const academicYear = await prisma.academicYear.findFirst({ where: { isCurrent: true, school: { code: 'DEMO' } } });
         if (!academicYear) throw new Error('No academic year found');
         academicYearId = academicYear.id;
 
@@ -124,6 +124,6 @@ describe('Finance (e2e)', () => {
             .set('Authorization', `Bearer ${schoolAdminToken}`)
             .expect(200);
 
-        expect(response.body.amount).toBe(1000);
+        expect(response.body.amount).toBe('1000');
     });
 });

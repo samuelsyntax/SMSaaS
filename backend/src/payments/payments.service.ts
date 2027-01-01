@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { CreateInvoiceDto, CreatePaymentDto, UpdateInvoiceStatusDto } from './dto';
 import { PaginationDto } from '../common/dto';
@@ -10,6 +11,15 @@ import { Decimal } from '@prisma/client/runtime/library';
 export class PaymentsService {
     constructor(private readonly prisma: PrismaService) { }
 
+    private studentScope(user: AuthenticatedUser): Prisma.StudentWhereInput {
+        return {
+            deletedAt: null,
+            ...(user.role !== Role.SUPER_ADMIN && { schoolId: user.schoolId! }),
+            ...(user.role === Role.STUDENT && { userId: user.id }),
+            ...(user.role === Role.PARENT && { parentLinks: { some: { parent: { userId: user.id, deletedAt: null } } } }),
+        };
+    }
+
     // ============================================================================
     // INVOICES
     // ============================================================================
@@ -17,43 +27,49 @@ export class PaymentsService {
     async createInvoice(dto: CreateInvoiceDto, currentUser: AuthenticatedUser) {
         const invoiceNumber = generateInvoiceNumber();
 
-        // Calculate totals
-        const subtotal = dto.items.reduce((sum, item) => {
-            return sum + (item.unitPrice * (item.quantity || 1));
-        }, 0);
-
-        const discount = dto.discount || 0;
-        const tax = dto.tax || 0;
-        const totalAmount = subtotal - discount + tax;
-        const balanceAmount = totalAmount;
-
         const invoice = await this.prisma.$transaction(async (tx) => {
+            const student = await tx.student.findFirst({
+                where: { id: dto.studentId, ...this.studentScope(currentUser) },
+                select: { schoolId: true },
+            });
+            if (!student) throw new NotFoundException('Student not found');
+
+            const feeIds = [...new Set(dto.items.flatMap((item) => item.feeStructureId ? [item.feeStructureId] : []))];
+            if (feeIds.length && await tx.feeStructure.count({
+                where: { id: { in: feeIds }, schoolId: student.schoolId, deletedAt: null },
+            }) !== feeIds.length) throw new BadRequestException('Choose fees from the student school');
+
+            const items = dto.items.map((item) => {
+                const quantity = item.quantity ?? 1;
+                const unitPrice = new Decimal(item.unitPrice);
+                return { ...item, quantity, unitPrice, amount: unitPrice.mul(quantity) };
+            });
+            const subtotal = items.reduce((sum, item) => sum.plus(item.amount), new Decimal(0));
+            const discount = new Decimal(dto.discount ?? 0);
+            const tax = new Decimal(dto.tax ?? 0);
+            const totalAmount = subtotal.minus(discount).plus(tax);
+            if (totalAmount.lt(0) || [subtotal, discount, tax, totalAmount].some((amount) => amount.gte(100_000_000))) {
+                throw new BadRequestException('Invoice totals are outside the supported range');
+            }
             const inv = await tx.invoice.create({
                 data: {
                     invoiceNumber,
                     studentId: dto.studentId,
                     dueDate: new Date(dto.dueDate),
-                    subtotal: new Decimal(subtotal),
-                    discount: new Decimal(discount),
-                    tax: new Decimal(tax),
-                    totalAmount: new Decimal(totalAmount),
+                    subtotal,
+                    discount,
+                    tax,
+                    totalAmount,
                     paidAmount: new Decimal(0),
-                    balanceAmount: new Decimal(balanceAmount),
-                    status: PaymentStatus.PENDING,
+                    balanceAmount: totalAmount,
+                    status: totalAmount.isZero() ? PaymentStatus.PAID : PaymentStatus.PENDING,
                     notes: dto.notes,
                 },
             });
 
             // Create invoice items
             await tx.invoiceItem.createMany({
-                data: dto.items.map((item) => ({
-                    invoiceId: inv.id,
-                    description: item.description,
-                    quantity: item.quantity || 1,
-                    unitPrice: new Decimal(item.unitPrice),
-                    amount: new Decimal(item.unitPrice * (item.quantity || 1)),
-                    feeStructureId: item.feeStructureId,
-                })),
+                data: items.map((item) => ({ ...item, invoiceId: inv.id })),
             });
 
             return inv;
@@ -68,13 +84,11 @@ export class PaymentsService {
         filters?: { studentId?: string; status?: PaymentStatus },
     ): Promise<PaginatedResult<any>> {
         const { skip, take, sortOrder } = pagination;
-        const schoolId = currentUser.role === Role.SUPER_ADMIN ? undefined : currentUser.schoolId;
-
-        const where: any = {
+        const where: Prisma.InvoiceWhereInput = {
             deletedAt: null,
             ...(filters?.studentId && { studentId: filters.studentId }),
             ...(filters?.status && { status: filters.status }),
-            ...(schoolId && { student: { schoolId } }),
+            student: this.studentScope(currentUser),
         };
 
         const [invoices, total] = await Promise.all([
@@ -98,10 +112,8 @@ export class PaymentsService {
     }
 
     async getInvoice(id: string, currentUser: AuthenticatedUser) {
-        const schoolId = currentUser.role === Role.SUPER_ADMIN ? undefined : currentUser.schoolId;
-
         const invoice = await this.prisma.invoice.findFirst({
-            where: { id, deletedAt: null, ...(schoolId && { student: { schoolId } }) },
+            where: { id, deletedAt: null, student: this.studentScope(currentUser) },
             include: {
                 student: {
                     include: {
@@ -149,52 +161,34 @@ export class PaymentsService {
     async createPayment(dto: CreatePaymentDto, currentUser: AuthenticatedUser) {
         const invoice = await this.getInvoice(dto.invoiceId, currentUser);
 
-        // Validate payment amount
-        const balanceAmount = Number(invoice.balanceAmount);
-        if (dto.amount > balanceAmount) {
-            throw new BadRequestException(`Payment amount exceeds balance. Maximum: ${balanceAmount}`);
+        const amount = new Decimal(dto.amount);
+        if (invoice.status === PaymentStatus.CANCELLED || amount.gt(invoice.balanceAmount)) {
+            throw new BadRequestException('Payment exceeds the available balance or the invoice is cancelled');
         }
 
-        const paymentNumber = generatePaymentNumber();
-        const newPaidAmount = Number(invoice.paidAmount) + dto.amount;
-        const newBalanceAmount = Number(invoice.totalAmount) - newPaidAmount;
-
-        // Determine new status
-        let newStatus: PaymentStatus;
-        if (newBalanceAmount <= 0) {
-            newStatus = PaymentStatus.PAID;
-        } else if (newPaidAmount > 0) {
-            newStatus = PaymentStatus.PARTIAL;
-        } else {
-            newStatus = PaymentStatus.PENDING;
-        }
-
-        const result = await this.prisma.$transaction(async (tx) => {
-            const payment = await tx.payment.create({
+        const balanceAmount = invoice.balanceAmount.minus(amount);
+        return this.prisma.$transaction(async (tx) => {
+            const updated = await tx.invoice.updateMany({
+                where: { id: invoice.id, deletedAt: null, status: invoice.status, balanceAmount: invoice.balanceAmount },
                 data: {
-                    paymentNumber,
+                    paidAmount: { increment: amount },
+                    balanceAmount,
+                    status: balanceAmount.isZero() ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
+                },
+            });
+            if (!updated.count) throw new ConflictException('The invoice changed. Refresh the balance and try again.');
+            return tx.payment.create({
+                data: {
+                    paymentNumber: generatePaymentNumber(),
                     invoiceId: dto.invoiceId,
-                    amount: new Decimal(dto.amount),
+                    amount,
                     paymentMethod: dto.paymentMethod,
                     referenceNumber: dto.referenceNumber,
                     notes: dto.notes,
                     receivedById: currentUser.id,
                 },
             });
-
-            await tx.invoice.update({
-                where: { id: dto.invoiceId },
-                data: {
-                    paidAmount: new Decimal(newPaidAmount),
-                    balanceAmount: new Decimal(newBalanceAmount),
-                    status: newStatus,
-                },
-            });
-
-            return payment;
         });
-
-        return result;
     }
 
     async getPayments(
@@ -236,10 +230,8 @@ export class PaymentsService {
     }
 
     async getPayment(id: string, currentUser: AuthenticatedUser) {
-        const schoolId = currentUser.role === Role.SUPER_ADMIN ? undefined : currentUser.schoolId;
-
         const payment = await this.prisma.payment.findFirst({
-            where: { id, ...(schoolId && { invoice: { student: { schoolId } } }) },
+            where: { id, invoice: { deletedAt: null, student: this.studentScope(currentUser) } },
             include: {
                 invoice: {
                     include: {
@@ -263,7 +255,7 @@ export class PaymentsService {
         const schoolId = currentUser.role === Role.SUPER_ADMIN ? undefined : currentUser.schoolId;
 
         const student = await this.prisma.student.findFirst({
-            where: { id: studentId, ...(schoolId && { schoolId }) },
+            where: { id: studentId, ...this.studentScope(currentUser) },
             include: {
                 user: { select: { firstName: true, lastName: true, email: true } },
                 currentClass: { select: { id: true, name: true } },

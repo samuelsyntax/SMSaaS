@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { CreateGradeDto, UpdateGradeDto, BulkGradeDto } from './dto';
 import { PaginationDto } from '../common/dto';
@@ -10,9 +11,41 @@ import { Decimal } from '@prisma/client/runtime/library';
 export class GradesService {
     constructor(private readonly prisma: PrismaService) { }
 
-    async create(dto: CreateGradeDto, currentUser: AuthenticatedUser) {
-        const exam = await this.prisma.exam.findUnique({ where: { id: dto.examId } });
+    private studentScope(user: AuthenticatedUser): Prisma.StudentWhereInput {
+        return {
+            deletedAt: null,
+            ...(user.role !== Role.SUPER_ADMIN && { schoolId: user.schoolId! }),
+            ...(user.role === Role.STUDENT && { userId: user.id }),
+            ...(user.role === Role.PARENT && { parentLinks: { some: { parent: { userId: user.id, deletedAt: null } } } }),
+        };
+    }
+
+    private async getExam(examId: string, user: AuthenticatedUser) {
+        const exam = await this.prisma.exam.findFirst({
+            where: { id: examId, deletedAt: null, ...(user.role !== Role.SUPER_ADMIN && { subject: { schoolId: user.schoolId! } }) },
+            include: { subject: { select: { schoolId: true } } },
+        });
         if (!exam) throw new NotFoundException('Exam not found');
+        return exam;
+    }
+
+    private async verifyMarks(
+        exam: Awaited<ReturnType<GradesService['getExam']>>,
+        subjectId: string,
+        entries: { studentId: string; marksObtained: number }[],
+    ) {
+        const studentIds = [...new Set(entries.map((entry) => entry.studentId))];
+        if (!entries.length || subjectId !== exam.subjectId || entries.some((entry) => entry.marksObtained > exam.totalMarks)) {
+            throw new BadRequestException('Choose the exam subject and enter marks within the exam total');
+        }
+        if (studentIds.length !== entries.length || await this.prisma.student.count({
+            where: { id: { in: studentIds }, schoolId: exam.subject.schoolId, deletedAt: null },
+        }) !== studentIds.length) throw new BadRequestException('Choose each student from the exam school once');
+    }
+
+    async create(dto: CreateGradeDto, currentUser: AuthenticatedUser) {
+        const exam = await this.getExam(dto.examId, currentUser);
+        await this.verifyMarks(exam, dto.subjectId, [dto]);
 
         const percentage = (dto.marksObtained / exam.totalMarks) * 100;
         const letterGrade = calculateGrade(percentage);
@@ -43,10 +76,10 @@ export class GradesService {
     }
 
     async bulkCreate(dto: BulkGradeDto, currentUser: AuthenticatedUser) {
-        const exam = await this.prisma.exam.findUnique({ where: { id: dto.examId } });
-        if (!exam) throw new NotFoundException('Exam not found');
+        const exam = await this.getExam(dto.examId, currentUser);
+        await this.verifyMarks(exam, dto.subjectId, dto.grades);
 
-        const results = await Promise.all(
+        const results = await this.prisma.$transaction(
             dto.grades.map((item) => {
                 const percentage = (item.marksObtained / exam.totalMarks) * 100;
                 const letterGrade = calculateGrade(percentage);
@@ -81,14 +114,13 @@ export class GradesService {
         filters?: { studentId?: string; examId?: string; subjectId?: string; isPublished?: boolean },
     ): Promise<PaginatedResult<any>> {
         const { skip, take, sortOrder } = pagination;
-        const schoolId = currentUser.role === Role.SUPER_ADMIN ? undefined : currentUser.schoolId;
 
-        const where: any = {
+        const where: Prisma.GradeWhereInput = {
             ...(filters?.studentId && { studentId: filters.studentId }),
             ...(filters?.examId && { examId: filters.examId }),
             ...(filters?.subjectId && { subjectId: filters.subjectId }),
             ...(filters?.isPublished !== undefined && { isPublished: filters.isPublished }),
-            ...(schoolId && { student: { schoolId } }),
+            student: this.studentScope(currentUser),
         };
 
         // Students/Parents can only see published grades
@@ -115,10 +147,12 @@ export class GradesService {
     }
 
     async findOne(id: string, currentUser: AuthenticatedUser) {
-        const schoolId = currentUser.role === Role.SUPER_ADMIN ? undefined : currentUser.schoolId;
 
         const grade = await this.prisma.grade.findFirst({
-            where: { id, ...(schoolId && { student: { schoolId } }) },
+            where: {
+                id, student: this.studentScope(currentUser),
+                ...([Role.STUDENT, Role.PARENT].includes(currentUser.role) && { isPublished: true }),
+            },
             include: {
                 student: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
                 exam: { select: { id: true, name: true, totalMarks: true, passingMarks: true, type: true, date: true } },
@@ -137,6 +171,7 @@ export class GradesService {
         if (dto.marksObtained !== undefined) {
             const exam = await this.prisma.exam.findUnique({ where: { id: grade.exam.id } });
             if (exam) {
+                if (dto.marksObtained > exam.totalMarks) throw new BadRequestException('Marks cannot exceed the exam total');
                 const percentage = (dto.marksObtained / exam.totalMarks) * 100;
                 letterGrade = calculateGrade(percentage);
             }
@@ -164,8 +199,9 @@ export class GradesService {
     }
 
     async publishGrades(examId: string, currentUser: AuthenticatedUser) {
+        const exam = await this.getExam(examId, currentUser);
         await this.prisma.grade.updateMany({
-            where: { examId },
+            where: { examId, student: { schoolId: exam.subject.schoolId, deletedAt: null } },
             data: { isPublished: true },
         });
         return { message: 'Grades published successfully' };

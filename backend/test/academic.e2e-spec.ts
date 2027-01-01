@@ -5,6 +5,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 
 describe('Academic Workflow (e2e)', () => {
+    const suffix = Date.now().toString(36);
     let app: INestApplication;
     let prisma: PrismaService;
     let schoolAdminToken: string;
@@ -27,7 +28,7 @@ describe('Academic Workflow (e2e)', () => {
         prisma = app.get<PrismaService>(PrismaService);
 
         // Get Academic Year
-        const academicYear = await prisma.academicYear.findFirst();
+        const academicYear = await prisma.academicYear.findFirst({ where: { isCurrent: true, school: { code: 'DEMO' } } });
         if (!academicYear) {
             throw new Error('No academic year found in DB');
         }
@@ -57,7 +58,7 @@ describe('Academic Workflow (e2e)', () => {
         const response = await request(app.getHttpServer())
             .post('/classes')
             .set('Authorization', `Bearer ${schoolAdminToken}`)
-            .send({ name: 'Test Class 101', grade: '10', section: 'Z', capacity: 25 })
+            .send({ name: `Test Class ${suffix}`, grade: '10', section: 'Z', capacity: 25 })
             .expect(201);
 
         createdClassId = response.body.id;
@@ -68,7 +69,7 @@ describe('Academic Workflow (e2e)', () => {
         const response = await request(app.getHttpServer())
             .post('/subjects')
             .set('Authorization', `Bearer ${schoolAdminToken}`)
-            .send({ name: 'Test Subject', code: 'TST101', creditHours: 3 })
+            .send({ name: `Test Subject ${suffix}`, code: `TST-${suffix}`, creditHours: 3 })
             .expect(201);
 
         createdSubjectId = response.body.id;

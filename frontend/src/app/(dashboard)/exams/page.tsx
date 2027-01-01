@@ -315,8 +315,8 @@ export default function ExamsPage() {
                                 rules={{ required: 'Exam type is required' }}
                                 render={({ field }) => (
                                     <FormControl fullWidth error={!!errors.type}>
-                                        <InputLabel>Exam Type</InputLabel>
-                                        <Select {...field} label="Exam Type">
+                                        <InputLabel id="exam-type-label">Exam Type</InputLabel>
+                                        <Select {...field} labelId="exam-type-label" label="Exam Type">
                                             <MenuItem value="QUIZ">Quiz</MenuItem>
                                             <MenuItem value="MIDTERM">Midterm</MenuItem>
                                             <MenuItem value="FINAL">Final</MenuItem>
@@ -333,8 +333,8 @@ export default function ExamsPage() {
                                 rules={{ required: 'Subject is required' }}
                                 render={({ field }) => (
                                     <FormControl fullWidth error={!!errors.subjectId}>
-                                        <InputLabel>Subject</InputLabel>
-                                        <Select {...field} label="Subject">
+                                        <InputLabel id="exam-subject-label">Subject</InputLabel>
+                                        <Select {...field} labelId="exam-subject-label" label="Subject">
                                             {subjectsData?.data?.map((subject: any) => (
                                                 <MenuItem key={subject.id} value={subject.id}>
                                                     {subject.name} ({subject.code})

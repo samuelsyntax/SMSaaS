@@ -5,6 +5,7 @@ import { AppModule } from '../src/app.module';
 import { Role } from '../src/common/types';
 
 describe('Users (e2e)', () => {
+    const email = `newadmin-${Date.now().toString(36)}@school.com`;
     let app: INestApplication;
     let superAdminToken: string;
     let createdUserId: string;
@@ -37,7 +38,7 @@ describe('Users (e2e)', () => {
 
     it('/users (POST) - Create a new School Admin', async () => {
         const newUser = {
-            email: 'newadmin@school.com',
+            email,
             password: 'password123',
             firstName: 'New',
             lastName: 'Admin',
@@ -61,7 +62,7 @@ describe('Users (e2e)', () => {
             .set('Authorization', `Bearer ${superAdminToken}`)
             .expect(200);
 
-        expect(response.body.email).toBe('newadmin@school.com');
+        expect(response.body.email).toBe(email);
     });
 
     it('/users/:id (PATCH) - Update user details', async () => {

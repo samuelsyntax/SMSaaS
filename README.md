@@ -36,7 +36,10 @@ To use an existing PostgreSQL installation instead, create an empty local databa
 2. Select **Add School**. Enter institution details, the first administrator's credentials and the academic year.
 3. Set the start and end dates and select semesters, trimesters or quarters. The system divides the date range evenly to produce the initial terms.
 4. Select **Create portal**. Sign out and sign in with the new administrator's credentials to open the school workspace.
-5. Add classes, subjects and student records. Use **Exams** to schedule an assessment against a subject and academic year.
+5. Add classes, subjects and student records. In **Students**, use **Enroll student** beside a learner to select a class and academic year.
+6. In **Attendance**, select a date and class, load the roster and save the register.
+7. Use **Exams** to schedule an assessment against a subject and academic year. In **Grades**, select the exam and class, enter marks, save them and publish the exam grades.
+8. In **Fees & Payments**, create an invoice for a student and record a full or partial payment. Use the student's account to view their published grades and invoices.
 
 Archiving a portal disables member sign-in and retains its records. Users with sessions created before the token audience change need to sign in again.
 
@@ -50,8 +53,11 @@ The checked-in modules cover students, teachers, classes, subjects, enrollment, 
 
 ```sh
 npm run backend:build
-npm --prefix frontend exec -- tsc --noEmit --incremental false
 npm --prefix backend test -- --runInBand
+cd frontend
+npx tsc --noEmit --incremental false
+npx playwright install chromium
+npx playwright test portal-workflow.spec.ts --project=chromium --workers=1
 ```
 
-The browser suite is in `frontend/tests` and the API integration suite is in `backend/test`. Run integration tests against a dedicated seeded local database. Several suites create data. Some existing browser specs use selectors and fields from earlier versions of the UI and should be reviewed as workflows are verified.
+Run the browser test with both application servers running and the local database seeded. It creates an isolated test institution and archives it afterward. The broader API integration suite is in `backend/test`. Run it against a dedicated seeded local database because several suites write records. Some older browser specs still use selectors and fields from earlier versions of the UI.

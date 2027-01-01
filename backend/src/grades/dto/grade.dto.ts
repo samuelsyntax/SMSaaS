@@ -1,4 +1,5 @@
 import { IsString, IsOptional, IsNumber, IsBoolean, IsArray, ValidateNested, Min, Max } from 'class-validator';
+import { PaginationDto } from '../../common/dto';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
@@ -69,3 +70,17 @@ export class BulkGradeDto {
 }
 
 export class UpdateGradeDto extends PartialType(CreateGradeDto) { }
+
+export class GradeQueryDto extends PaginationDto {
+    @IsOptional()
+    @IsString()
+    studentId?: string;
+
+    @IsOptional()
+    @IsString()
+    examId?: string;
+
+    @IsOptional()
+    @IsString()
+    subjectId?: string;
+}

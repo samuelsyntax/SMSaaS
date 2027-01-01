@@ -11,8 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { StudentsService } from './students.service';
-import { CreateStudentDto, UpdateStudentDto } from './dto';
-import { PaginationDto } from '../common/dto';
+import { CreateStudentDto, StudentQueryDto, UpdateStudentDto } from './dto';
 import { Roles, CurrentUser } from '../common/decorators';
 import { SchoolGuard } from '../common/guards';
 import { Role } from '../common/types';
@@ -40,11 +39,10 @@ export class StudentsController {
     @ApiOperation({ summary: 'Get all students' })
     @ApiQuery({ name: 'classId', required: false })
     findAll(
-        @Query() pagination: PaginationDto,
-        @Query('classId') classId: string,
+        @Query() query: StudentQueryDto,
         @CurrentUser() currentUser: AuthenticatedUser,
     ) {
-        return this.studentsService.findAll(pagination, currentUser, classId);
+        return this.studentsService.findAll(query, currentUser, query.classId);
     }
 
     @Get(':id')

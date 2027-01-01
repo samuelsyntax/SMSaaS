@@ -134,6 +134,7 @@ model User {
   studentProfile  Student?
   teacherProfile  Teacher?
   parentProfile   Parent?
+  attendanceRecords Attendance[] @relation("AttendanceRecorder")
 
   @@index([email])
   @@index([schoolId])
@@ -461,8 +462,10 @@ model Attendance {
   class       Class            @relation(fields: [classId], references: [id])
   
   // Who marked the attendance
-  markedById  String
-  markedBy    Teacher          @relation(fields: [markedById], references: [id])
+  markedById  String?
+  markedBy    Teacher?         @relation(fields: [markedById], references: [id], onDelete: Restrict)
+  markedByUserId String?
+  markedByUser   User?         @relation("AttendanceRecorder", fields: [markedByUserId], references: [id])
   
   // Audit fields
   createdAt   DateTime         @default(now())

@@ -29,8 +29,6 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs, { Dayjs } from 'dayjs';
-import { useRouter } from 'next/navigation';
-import { useAuthStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { AttendanceStatus } from '@/types';
 
@@ -42,20 +40,7 @@ interface AttendanceRecord {
 }
 
 export default function AttendancePage() {
-    const router = useRouter();
     const queryClient = useQueryClient();
-    const { user, isHydrated } = useAuthStore();
-
-    // RBAC check
-    if (isHydrated && user && !['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'].includes(user.role)) {
-        router.push('/dashboard');
-        return null;
-    }
-
-    if (!isHydrated) {
-        return null;
-    }
-
     const [selectedDate, setSelectedDate] = useState<Dayjs>(dayjs());
     const [selectedClass, setSelectedClass] = useState<string>('');
     const [attendanceData, setAttendanceData] = useState<AttendanceRecord[]>([]);
@@ -72,7 +57,7 @@ export default function AttendancePage() {
     });
 
     // Fetch students for selected class
-    const { data: studentsData, isLoading: studentsLoading } = useQuery({
+    const { data: studentsData, isFetching: studentsLoading, isError: studentsFailed } = useQuery({
         queryKey: ['class-students', selectedClass],
         queryFn: async () => {
             const response = await api.getStudents({ classId: selectedClass, page: 1, limit: 100 });
@@ -82,7 +67,7 @@ export default function AttendancePage() {
     });
 
     // Fetch existing attendance for selected class and date
-    const { data: existingAttendance, isLoading: attendanceLoading } = useQuery({
+    const { data: existingAttendance, isFetching: attendanceLoading, isError: attendanceFailed } = useQuery({
         queryKey: ['attendance', selectedClass, selectedDate.format('YYYY-MM-DD')],
         queryFn: async () => {
             const response = await api.getClassAttendance(selectedClass, selectedDate.format('YYYY-MM-DD'));
@@ -91,23 +76,6 @@ export default function AttendancePage() {
         enabled: !!selectedClass,
     });
 
-    // Initialize attendance data when students or existing attendance loads
-    useState(() => {
-        if (studentsData?.data && selectedClass) {
-            const records: AttendanceRecord[] = studentsData.data.map((student: any) => {
-                const existing = existingAttendance?.find((a: any) => a.studentId === student.id);
-                return {
-                    studentId: student.id,
-                    studentName: `${student.user.firstName} ${student.user.lastName}`,
-                    rollNumber: student.studentId,
-                    status: existing?.status || 'PRESENT',
-                };
-            });
-            setAttendanceData(records);
-        }
-    });
-
-    // Update attendance data when students load
     const handleClassChange = (classId: string) => {
         setSelectedClass(classId);
         setAttendanceData([]);
@@ -118,16 +86,15 @@ export default function AttendancePage() {
         mutationFn: async () => {
             const records = attendanceData.map((record) => ({
                 studentId: record.studentId,
-                classId: selectedClass,
-                date: selectedDate.format('YYYY-MM-DD'),
                 status: record.status,
             }));
-            return api.markBulkAttendance({ records });
+            return api.markBulkAttendance({ classId: selectedClass, date: selectedDate.format('YYYY-MM-DD'), attendances: records });
         },
         onSuccess: () => {
             setSuccessMessage('Attendance marked successfully!');
             setErrorMessage(null);
             queryClient.invalidateQueries({ queryKey: ['attendance'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
             setTimeout(() => setSuccessMessage(null), 3000);
         },
         onError: (error: any) => {
@@ -145,6 +112,13 @@ export default function AttendancePage() {
     };
 
     const handleLoadStudents = () => {
+        setSuccessMessage(null);
+        if (studentsFailed || attendanceFailed) {
+            setErrorMessage('Could not load attendance or the class roster. Try again.');
+            return;
+        }
+        setErrorMessage(null);
+        if (studentsData?.data.length === 0) setErrorMessage('This class has no enrolled students.');
         if (studentsData?.data) {
             const records: AttendanceRecord[] = studentsData.data.map((student: any) => {
                 const existing = existingAttendance?.find((a: any) => a.studentId === student.id);
@@ -177,7 +151,7 @@ export default function AttendancePage() {
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
             <Box>
-                <Typography variant="h4" fontWeight={600} gutterBottom>
+                <Typography variant="h4" component="h1" fontWeight={600} gutterBottom>
                     Attendance
                 </Typography>
                 <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
@@ -194,15 +168,16 @@ export default function AttendancePage() {
                             <DatePicker
                                 label="Date"
                                 value={selectedDate}
-                                onChange={(newDate) => newDate && setSelectedDate(newDate)}
+                                onChange={(newDate) => { if (newDate?.isValid()) { setSelectedDate(newDate); setAttendanceData([]); } }}
                                 maxDate={dayjs()}
                                 slotProps={{ textField: { size: 'small' } }}
                             />
 
                             <FormControl size="small" sx={{ minWidth: 200 }}>
-                                <InputLabel>Class</InputLabel>
+                                <InputLabel id="attendance-class-label">Class</InputLabel>
                                 <Select
                                     value={selectedClass}
+                                    labelId="attendance-class-label"
                                     label="Class"
                                     onChange={(e) => handleClassChange(e.target.value)}
                                 >
@@ -221,7 +196,7 @@ export default function AttendancePage() {
                             <Button
                                 variant="outlined"
                                 onClick={handleLoadStudents}
-                                disabled={!selectedClass || studentsLoading}
+                                disabled={!selectedClass || studentsLoading || attendanceLoading}
                             >
                                 {studentsLoading ? <CircularProgress size={20} /> : 'Load Students'}
                             </Button>

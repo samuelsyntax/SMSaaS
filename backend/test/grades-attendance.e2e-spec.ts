@@ -5,6 +5,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 
 describe('Attendance, Exams & Grades (e2e)', () => {
+    const suffix = Date.now().toString(36);
     let app: INestApplication;
     let prisma: PrismaService;
     let schoolAdminToken: string;
@@ -30,7 +31,7 @@ describe('Attendance, Exams & Grades (e2e)', () => {
         prisma = app.get<PrismaService>(PrismaService);
 
         // Get Academic Year
-        const academicYear = await prisma.academicYear.findFirst();
+        const academicYear = await prisma.academicYear.findFirst({ where: { isCurrent: true, school: { code: 'DEMO' } } });
         if (!academicYear) throw new Error('No academic year found');
         academicYearId = academicYear.id;
 
@@ -44,14 +45,16 @@ describe('Attendance, Exams & Grades (e2e)', () => {
         const classRes = await request(app.getHttpServer())
             .post('/classes')
             .set('Authorization', `Bearer ${schoolAdminToken}`)
-            .send({ name: 'Exam Class', grade: '11', section: 'X', capacity: 20 });
+            .send({ name: `Exam Class ${suffix}`, grade: '11', section: 'X', capacity: 20 })
+            .expect(201);
         createdClassId = classRes.body.id;
 
         // Setup: Create Subject
         const subjectRes = await request(app.getHttpServer())
             .post('/subjects')
             .set('Authorization', `Bearer ${schoolAdminToken}`)
-            .send({ name: 'Exam Subject', code: 'EXM101', creditHours: 3 });
+            .send({ name: `Exam Subject ${suffix}`, code: `EXM-${suffix}`, creditHours: 3 })
+            .expect(201);
         createdSubjectId = subjectRes.body.id;
 
         // Setup: Create Student
@@ -164,6 +167,6 @@ describe('Attendance, Exams & Grades (e2e)', () => {
             .set('Authorization', `Bearer ${schoolAdminToken}`)
             .expect(200);
 
-        expect(response.body.marksObtained).toBe(85);
+        expect(response.body.marksObtained).toBe('85');
     });
 });

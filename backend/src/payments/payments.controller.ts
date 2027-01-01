@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { PaymentsService } from './payments.service';
-import { CreateInvoiceDto, CreatePaymentDto, UpdateInvoiceStatusDto } from './dto';
+import { CreateInvoiceDto, CreatePaymentDto, InvoiceQueryDto, UpdateInvoiceStatusDto } from './dto';
 import { PaginationDto } from '../common/dto';
 import { Roles, CurrentUser } from '../common/decorators';
 import { SchoolGuard } from '../common/guards';
@@ -27,17 +27,15 @@ export class PaymentsController {
     }
 
     @Get('invoices')
-    @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN)
+    @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN, Role.STUDENT, Role.PARENT)
     @ApiOperation({ summary: 'Get all invoices' })
     @ApiQuery({ name: 'studentId', required: false })
     @ApiQuery({ name: 'status', required: false, enum: PaymentStatus })
     getInvoices(
-        @Query() pagination: PaginationDto,
-        @Query('studentId') studentId: string,
-        @Query('status') status: PaymentStatus,
+        @Query() query: InvoiceQueryDto,
         @CurrentUser() currentUser: AuthenticatedUser,
     ) {
-        return this.paymentsService.getInvoices(pagination, currentUser, { studentId, status });
+        return this.paymentsService.getInvoices(query, currentUser, query);
     }
 
     @Get('invoices/:id')

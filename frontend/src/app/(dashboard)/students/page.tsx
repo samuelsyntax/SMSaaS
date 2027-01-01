@@ -1,11 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/store';
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+    Alert,
     Box,
     Typography,
     Button,
@@ -20,10 +20,12 @@ import {
     Chip,
 } from '@mui/material';
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import { Add as AddIcon, HowToRegOutlined, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import { api } from '@/lib/api';
 import { Student } from '@/types';
+import { isAxiosError } from 'axios';
+import { EnrollmentDialog } from '@/components/EnrollmentDialog';
 
 interface StudentFormData {
     email: string;
@@ -38,18 +40,9 @@ interface StudentFormData {
 
 export default function StudentsPage() {
     const queryClient = useQueryClient();
-    const router = useRouter();
-    const { user, isHydrated } = useAuthStore();
-
-    if (isHydrated && user && !['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'].includes(user.role)) {
-        router.push('/dashboard');
-        return null;
-    }
-
-    if (!isHydrated) {
-        return null;
-    }
-
+    const role = useAuthStore((state) => state.user?.role);
+    const canManage = role === 'SCHOOL_ADMIN' || role === 'SUPER_ADMIN';
+    const [enrollingStudent, setEnrollingStudent] = useState<Student | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
     const [editingStudent, setEditingStudent] = useState<Student | null>(null);
     const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 });
@@ -92,6 +85,8 @@ export default function StudentsPage() {
     });
 
     const handleOpenDialog = (student?: Student) => {
+        createMutation.reset();
+        updateMutation.reset();
         if (student) {
             setEditingStudent(student);
             reset({
@@ -126,10 +121,15 @@ export default function StudentsPage() {
     };
 
     const onSubmit = (formData: StudentFormData) => {
+        const payload = {
+            ...formData,
+            dateOfBirth: formData.dateOfBirth || undefined,
+            gender: formData.gender || undefined,
+        };
         if (editingStudent) {
-            updateMutation.mutate({ id: editingStudent.id, data: formData });
+            updateMutation.mutate({ id: editingStudent.id, data: payload });
         } else {
-            createMutation.mutate(formData);
+            createMutation.mutate(payload);
         }
     };
 
@@ -166,15 +166,20 @@ export default function StudentsPage() {
                 />
             ),
         },
-        {
+        ...(canManage ? [{
             field: 'actions',
             headerName: 'Actions',
-            width: 120,
+            width: 128,
             sortable: false,
             renderCell: (params: GridRenderCellParams) => (
                 <Box>
+                    <Tooltip title="Enroll">
+                        <IconButton aria-label="Enroll student" size="small" onClick={() => setEnrollingStudent(params.row)}>
+                            <HowToRegOutlined fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
                     <Tooltip title="Edit">
-                        <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
+                        <IconButton aria-label="Edit student" size="small" onClick={() => handleOpenDialog(params.row)}>
                             <EditIcon fontSize="small" />
                         </IconButton>
                     </Tooltip>
@@ -185,18 +190,20 @@ export default function StudentsPage() {
                     </Tooltip>
                 </Box>
             ),
-        },
+        }] : []),
     ];
+    const mutationError = createMutation.error ?? updateMutation.error;
+    const errorMessage = isAxiosError(mutationError) ? mutationError.response?.data?.message : null;
 
     return (
         <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                <Typography variant="h4" fontWeight={600}>
+                <Typography variant="h4" component="h1" fontWeight={600}>
                     Students
                 </Typography>
-                <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
+                {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
                     Add Student
-                </Button>
+                </Button>}
             </Box>
 
             <Card>
@@ -215,12 +222,17 @@ export default function StudentsPage() {
                 />
             </Card>
 
+            {enrollingStudent && <EnrollmentDialog student={enrollingStudent} onClose={() => setEnrollingStudent(null)} />}
+
             {/* Create/Edit Dialog */}
             <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <DialogTitle>{editingStudent ? 'Edit Student' : 'Add New Student'}</DialogTitle>
                     <DialogContent>
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+                            {mutationError && <Alert severity="error">
+                                {Array.isArray(errorMessage) ? errorMessage.join('. ') : errorMessage || 'The student could not be saved.'}
+                            </Alert>}
                             <Controller
                                 name="firstName"
                                 control={control}

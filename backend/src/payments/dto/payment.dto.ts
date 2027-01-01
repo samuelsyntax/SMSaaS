@@ -1,21 +1,35 @@
-import { IsString, IsOptional, IsNumber, IsEnum, IsArray, ValidateNested, IsDateString, Min } from 'class-validator';
+import { ArrayNotEmpty, IsInt, IsNotEmpty, IsString, IsOptional, IsNumber, IsEnum, IsArray, ValidateNested, IsDateString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentMethod, PaymentStatus } from '../../common/types';
+
+import { PaginationDto } from '../../common/dto';
+
+export class InvoiceQueryDto extends PaginationDto {
+    @IsOptional()
+    @IsString()
+    studentId?: string;
+
+    @IsOptional()
+    @IsEnum(PaymentStatus)
+    status?: PaymentStatus;
+}
 
 // Invoice creation
 export class InvoiceItemDto {
     @ApiProperty()
     @IsString()
+    @IsNotEmpty()
     description: string;
 
     @ApiPropertyOptional({ default: 1 })
     @IsOptional()
-    @IsNumber()
+    @IsInt()
+    @Min(1)
     quantity?: number;
 
     @ApiProperty()
-    @IsNumber()
+    @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)
     unitPrice: number;
 
@@ -36,19 +50,20 @@ export class CreateInvoiceDto {
 
     @ApiProperty({ type: [InvoiceItemDto] })
     @IsArray()
+    @ArrayNotEmpty()
     @ValidateNested({ each: true })
     @Type(() => InvoiceItemDto)
     items: InvoiceItemDto[];
 
     @ApiPropertyOptional({ default: 0 })
     @IsOptional()
-    @IsNumber()
+    @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)
     discount?: number;
 
     @ApiPropertyOptional({ default: 0 })
     @IsOptional()
-    @IsNumber()
+    @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)
     tax?: number;
 
@@ -65,7 +80,7 @@ export class CreatePaymentDto {
     invoiceId: string;
 
     @ApiProperty()
-    @IsNumber()
+    @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0.01)
     amount: number;
 

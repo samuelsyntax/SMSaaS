@@ -8,6 +8,13 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Gender } from '../../common/types';
+import { PaginationDto } from '../../common/dto';
+
+export class StudentQueryDto extends PaginationDto {
+    @IsOptional()
+    @IsString()
+    classId?: string;
+}
 
 export class CreateStudentDto {
     // User fields

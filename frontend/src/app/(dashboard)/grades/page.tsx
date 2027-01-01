@@ -24,7 +24,6 @@ import {
     Alert,
     CircularProgress,
 } from '@mui/material';
-import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/store';
 import { api } from '@/lib/api';
 
@@ -34,28 +33,17 @@ interface GradeEntry {
     rollNumber: string;
     marks: number | '';
     grade: string;
-    existingGradeId?: string;
 }
 
 export default function GradesPage() {
     const queryClient = useQueryClient();
-    const router = useRouter();
-    const { user, isHydrated } = useAuthStore();
-
-    // All roles can view grades, but only teachers/admins can edit
-    if (isHydrated && user && !['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].includes(user.role)) {
-        router.push('/dashboard');
-        return null;
-    }
-
-    if (!isHydrated) {
-        return null;
-    }
-
+    const user = useAuthStore((state) => state.user);
     const canEdit = user?.role === 'SUPER_ADMIN' || user?.role === 'SCHOOL_ADMIN' || user?.role === 'TEACHER';
     const isStudentOrParent = user?.role === 'STUDENT' || user?.role === 'PARENT';
 
-    const [selectedExam, setSelectedExam] = useState<string>('');
+    const [selectedExam, setSelectedExam] = useState('');
+    const [selectedClass, setSelectedClass] = useState('');
+    const [dirty, setDirty] = useState(false);
     const [gradeEntries, setGradeEntries] = useState<GradeEntry[]>([]);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -69,11 +57,17 @@ export default function GradesPage() {
         },
     });
 
+    const { data: classesData } = useQuery({
+        queryKey: ['grade-classes'],
+        queryFn: async () => (await api.getClasses({ limit: 100 })).data,
+        enabled: canEdit,
+    });
+
     // Fetch grades for selected exam
     const { data: gradesData, isLoading: gradesLoading } = useQuery({
         queryKey: ['grades', selectedExam],
         queryFn: async () => {
-            const response = await api.getGrades({ examId: selectedExam });
+            const response = await api.getGrades({ examId: selectedExam, limit: 100 });
             return response.data;
         },
         enabled: !!selectedExam,
@@ -81,29 +75,32 @@ export default function GradesPage() {
 
     // For students, show only their grades
     const { data: studentGrades, isLoading: studentGradesLoading } = useQuery({
-        queryKey: ['my-grades'],
+        queryKey: ['my-grades', user?.id],
         queryFn: async () => {
-            const response = await api.getGrades({ studentId: user?.id });
+            const response = await api.getGrades();
             return response.data;
         },
         enabled: isStudentOrParent,
     });
 
-    // Get students for the selected exam's class
+    // Exams are subject-level. The selected class supplies the roster.
     const selectedExamData = examsData?.data?.find((e: any) => e.id === selectedExam);
 
     const { data: studentsData, isLoading: studentsLoading } = useQuery({
-        queryKey: ['exam-students', selectedExamData?.classId],
+        queryKey: ['exam-students', selectedClass],
         queryFn: async () => {
-            const response = await api.getStudents({ classId: selectedExamData.classId, page: 1, limit: 100 });
+            const response = await api.getStudents({ classId: selectedClass, page: 1, limit: 100 });
             return response.data;
         },
-        enabled: !!selectedExamData?.classId,
+        enabled: !!selectedClass && canEdit,
     });
 
     const handleExamChange = (examId: string) => {
         setSelectedExam(examId);
         setGradeEntries([]);
+        setDirty(false);
+        setErrorMessage(null);
+        setSuccessMessage(null);
     };
 
     const handleLoadStudents = () => {
@@ -114,26 +111,28 @@ export default function GradesPage() {
                     studentId: student.id,
                     studentName: `${student.user.firstName} ${student.user.lastName}`,
                     rollNumber: student.studentId,
-                    marks: existingGrade?.marksObtained ?? '',
-                    grade: existingGrade?.letterGrade || '',
-                    existingGradeId: existingGrade?.id,
+                    marks: existingGrade ? Number(existingGrade.marksObtained) : '',
+                    grade: existingGrade?.grade || '',
                 };
             });
             setGradeEntries(entries);
+            setDirty(false);
         }
     };
 
     const calculateLetterGrade = (marks: number, maxMarks: number): string => {
         const percentage = (marks / maxMarks) * 100;
-        if (percentage >= 90) return 'A+';
-        if (percentage >= 80) return 'A';
-        if (percentage >= 70) return 'B';
-        if (percentage >= 60) return 'C';
-        if (percentage >= 50) return 'D';
+        const bands: [number, string][] = [
+            [90, 'A+'], [85, 'A'], [80, 'A-'], [75, 'B+'], [70, 'B'], [65, 'B-'],
+            [60, 'C+'], [55, 'C'], [50, 'C-'], [45, 'D'],
+        ];
+        const band = bands.find(([minimum]) => percentage >= minimum);
+        if (band) return band[1];
         return 'F';
     };
 
     const handleMarksChange = (studentId: string, marks: number | '') => {
+        setDirty(true);
         setGradeEntries((prev) =>
             prev.map((entry) => {
                 if (entry.studentId === studentId) {
@@ -153,14 +152,13 @@ export default function GradesPage() {
             const grades = gradeEntries
                 .filter((entry) => entry.marks !== '')
                 .map((entry) => ({
-                    examId: selectedExam,
                     studentId: entry.studentId,
                     marksObtained: Number(entry.marks),
-                    letterGrade: entry.grade,
                 }));
-            return api.createBulkGrades({ grades });
+            return api.createBulkGrades({ grades, examId: selectedExam, subjectId: selectedExamData.subjectId });
         },
         onSuccess: () => {
+            setDirty(false);
             setSuccessMessage('Grades saved successfully!');
             setErrorMessage(null);
             queryClient.invalidateQueries({ queryKey: ['grades'] });
@@ -170,6 +168,17 @@ export default function GradesPage() {
             setErrorMessage(error.response?.data?.message || 'Failed to save grades');
             setSuccessMessage(null);
         },
+    });
+
+    const publish = useMutation({
+        mutationFn: () => api.publishGrades(selectedExam),
+        onSuccess: () => {
+            setSuccessMessage('Grades published successfully!');
+            setErrorMessage(null);
+            void queryClient.invalidateQueries({ queryKey: ['grades'] });
+            void queryClient.invalidateQueries({ queryKey: ['my-grades'] });
+        },
+        onError: () => { setSuccessMessage(null); setErrorMessage('Grades could not be published.'); },
     });
 
     const getGradeColor = (grade: string) => {
@@ -194,7 +203,7 @@ export default function GradesPage() {
     if (isStudentOrParent) {
         return (
             <Box>
-                <Typography variant="h4" fontWeight={600} gutterBottom>
+                <Typography variant="h4" component="h1" fontWeight={600} gutterBottom>
                     My Grades
                 </Typography>
                 <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
@@ -233,8 +242,8 @@ export default function GradesPage() {
                                                 <TableCell align="center">{grade.exam?.totalMarks}</TableCell>
                                                 <TableCell align="center">
                                                     <Chip
-                                                        label={grade.letterGrade}
-                                                        color={getGradeColor(grade.letterGrade) as any}
+                                                        label={grade.grade}
+                                                        color={getGradeColor(grade.grade) as any}
                                                         size="small"
                                                     />
                                                 </TableCell>
@@ -261,7 +270,7 @@ export default function GradesPage() {
     // Teacher/Admin view - grade entry
     return (
         <Box>
-            <Typography variant="h4" fontWeight={600} gutterBottom>
+            <Typography variant="h4" component="h1" fontWeight={600} gutterBottom>
                 Grades
             </Typography>
             <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
@@ -276,9 +285,10 @@ export default function GradesPage() {
                 <CardContent>
                     <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'center' }}>
                         <FormControl size="small" sx={{ minWidth: 300 }}>
-                            <InputLabel>Select Exam</InputLabel>
+                            <InputLabel id="grade-exam-label">Select Exam</InputLabel>
                             <Select
                                 value={selectedExam}
+                                labelId="grade-exam-label"
                                 label="Select Exam"
                                 onChange={(e) => handleExamChange(e.target.value)}
                             >
@@ -287,17 +297,30 @@ export default function GradesPage() {
                                 ) : (
                                     examsData?.data?.map((exam: any) => (
                                         <MenuItem key={exam.id} value={exam.id}>
-                                            {exam.name} - {exam.subject?.name} ({exam.class?.name})
+                                            {exam.name} · {exam.subject?.name}
                                         </MenuItem>
                                     ))
                                 )}
                             </Select>
                         </FormControl>
 
+                        <FormControl size="small" sx={{ minWidth: 180, maxWidth: '100%' }}>
+                            <InputLabel id="grade-class-label">Class</InputLabel>
+                            <Select labelId="grade-class-label" label="Class" value={selectedClass}
+                                onChange={(event) => {
+                                    setSelectedClass(event.target.value);
+                                    setGradeEntries([]);
+                                    setDirty(false);
+                                }}>
+                                {classesData?.data?.map((classroom: { id: string; name: string }) => (
+                                    <MenuItem key={classroom.id} value={classroom.id}>{classroom.name}</MenuItem>
+                                ))}
+                            </Select>
+                        </FormControl>
                         <Button
                             variant="outlined"
                             onClick={handleLoadStudents}
-                            disabled={!selectedExam || studentsLoading}
+                            disabled={!selectedExam || !selectedClass || studentsLoading || gradesLoading}
                         >
                             {studentsLoading ? <CircularProgress size={20} /> : 'Load Students'}
                         </Button>
@@ -320,15 +343,16 @@ export default function GradesPage() {
                             <Typography variant="h6">
                                 Students ({gradeEntries.length})
                             </Typography>
-                            {canEdit && (
-                                <Button
-                                    variant="contained"
-                                    onClick={() => saveGradesMutation.mutate()}
-                                    disabled={saveGradesMutation.isPending}
-                                >
+                            {canEdit && <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                                <Button variant="contained" onClick={() => saveGradesMutation.mutate()}
+                                    disabled={saveGradesMutation.isPending || !dirty || !gradeEntries.some((entry) => entry.marks !== '')}>
                                     {saveGradesMutation.isPending ? 'Saving...' : 'Save Grades'}
                                 </Button>
-                            )}
+                                <Button variant="outlined" onClick={() => publish.mutate()}
+                                    disabled={publish.isPending || dirty || !gradesData?.data?.some((grade: { isPublished: boolean }) => !grade.isPublished)}>
+                                    Publish exam grades
+                                </Button>
+                            </Box>}
                         </Box>
 
                         <TableContainer component={Paper} variant="outlined">
@@ -359,7 +383,7 @@ export default function GradesPage() {
                                                                 e.target.value === '' ? '' : Number(e.target.value)
                                                             )
                                                         }
-                                                        inputProps={{ min: 0, max: selectedExamData?.totalMarks }}
+                                                        inputProps={{ min: 0, max: selectedExamData?.totalMarks, 'aria-label': `Marks for ${entry.studentName}` }}
                                                         sx={{ width: 80 }}
                                                     />
                                                 ) : (

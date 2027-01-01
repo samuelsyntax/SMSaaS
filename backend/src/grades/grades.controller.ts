@@ -1,8 +1,7 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { GradesService } from './grades.service';
-import { CreateGradeDto, UpdateGradeDto, BulkGradeDto } from './dto';
-import { PaginationDto } from '../common/dto';
+import { CreateGradeDto, UpdateGradeDto, BulkGradeDto, GradeQueryDto } from './dto';
 import { Roles, CurrentUser } from '../common/decorators';
 import { SchoolGuard } from '../common/guards';
 import { Role } from '../common/types';
@@ -43,13 +42,10 @@ export class GradesController {
     @ApiQuery({ name: 'examId', required: false })
     @ApiQuery({ name: 'subjectId', required: false })
     findAll(
-        @Query() pagination: PaginationDto,
-        @Query('studentId') studentId: string,
-        @Query('examId') examId: string,
-        @Query('subjectId') subjectId: string,
+        @Query() query: GradeQueryDto,
         @CurrentUser() currentUser: AuthenticatedUser,
     ) {
-        return this.gradesService.findAll(pagination, currentUser, { studentId, examId, subjectId });
+        return this.gradesService.findAll(query, currentUser, query);
     }
 
     @Get(':id')
