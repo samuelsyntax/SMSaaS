@@ -13,12 +13,14 @@ import { api } from '@/lib/api';
 import { usePortal } from '@/lib/portal';
 import { useAuthStore } from '@/lib/store';
 import { Student } from '@/types';
+import { registrationKeys, registrations, termLabel } from '@/lib/course-registration';
 
 type Invoice = {
     id: string;
     invoiceNumber: string;
     student: Student;
     dueDate: string;
+    registrationTerm?: { name: string; academicYear: { name: string } } | null;
     status: 'PAID' | 'PARTIAL' | 'OVERDUE' | 'PENDING' | 'CANCELLED';
     totalAmount: string;
     paidAmount: string;
@@ -48,6 +50,7 @@ export default function PaymentsPage() {
     const [student, setStudent] = useState<Student | null>(null);
     const [search, setSearch] = useState('');
     const [dueDate, setDueDate] = useState('');
+    const [registrationTermId, setRegistrationTermId] = useState('');
     const [description, setDescription] = useState('');
     const [amount, setAmount] = useState('');
     const [method, setMethod] = useState('CASH');
@@ -68,6 +71,11 @@ export default function PaymentsPage() {
         queryFn: async () => (await api.getStudents({ limit: 25, search: search.trim() || undefined })).data.data,
         enabled: creating,
     });
+    const catalog = useQuery({
+        queryKey: registrationKeys.catalog(user?.id),
+        queryFn: registrations.catalog,
+        enabled: creating && user?.role === 'SCHOOL_ADMIN',
+    });
     const save = useMutation({
         mutationFn: async () => {
             if (paying) {
@@ -83,6 +91,7 @@ export default function PaymentsPage() {
             const { data } = await api.createInvoice({
                 studentId: student.id,
                 dueDate,
+                registrationTermId: registrationTermId || undefined,
                 items: [{ description: description.trim(), unitPrice: Number(amount) }],
             });
             setPage(1);
@@ -95,6 +104,7 @@ export default function PaymentsPage() {
             void queryClient.invalidateQueries({ queryKey: ['invoices'] });
             void queryClient.invalidateQueries({ queryKey: ['outstanding-fees'] });
             void queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+            void queryClient.invalidateQueries({ queryKey: registrationKeys.all });
         },
     });
 
@@ -104,6 +114,7 @@ export default function PaymentsPage() {
         setStudent(null);
         setSearch('');
         setDueDate('');
+        setRegistrationTermId('');
         setDescription('');
         setAmount(invoice ? String(invoice.balanceAmount) : '');
         setMethod('CASH');
@@ -161,7 +172,12 @@ export default function PaymentsPage() {
                             <TableCell>Status</TableCell>{isAdmin && <TableCell>Action</TableCell>}
                         </TableRow></TableHead>
                         <TableBody>{invoices.data.data.map((invoice) => <TableRow key={invoice.id}>
-                            <TableCell component="th" scope="row">{invoice.invoiceNumber}</TableCell>
+                            <TableCell component="th" scope="row">
+                                {invoice.invoiceNumber}
+                                {invoice.registrationTerm && <Typography variant="caption" display="block" color="text.secondary">
+                                    {termLabel(invoice.registrationTerm)}
+                                </Typography>}
+                            </TableCell>
                             <TableCell>{studentName(invoice.student)}</TableCell>
                             <TableCell>{dateFormat.format(new Date(invoice.dueDate))}</TableCell>
                             <TableCell align="right">{amountFormat.format(Number(invoice.totalAmount))}</TableCell>
@@ -197,6 +213,12 @@ export default function PaymentsPage() {
                                     renderInput={(params) => <TextField {...params} label="Student" required
                                         error={students.isError} helperText={students.isError ? 'Student search is unavailable.' : 'Search by name or student ID.'} />} />
                                 <TextField required type="date" label="Due date" InputLabelProps={{ shrink: true }} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+                                {!!catalog.data?.terms.length && <TextField select label="Registration term" value={registrationTermId}
+                                    onChange={(event) => setRegistrationTermId(event.target.value)}
+                                    helperText="Link tuition to a term when payment is required for course registration.">
+                                    <MenuItem value="">General invoice</MenuItem>
+                                    {catalog.data.terms.map((term) => <MenuItem value={term.id} key={term.id}>{termLabel(term)}</MenuItem>)}
+                                </TextField>}
                                 <TextField required label="Fee description" value={description} onChange={(event) => setDescription(event.target.value)} />
                             </>}
                             <TextField required type="number" label="Amount" value={amount} onChange={(event) => setAmount(event.target.value)}

@@ -84,6 +84,8 @@ model School {
   website     String?
   logo        String?  // URL to logo
   isActive    Boolean  @default(true)
+  registrationRequiresPayment Boolean @default(false)
+  registrationMaxCredits      Int     @default(24)
   
   // Audit fields
   createdAt   DateTime @default(now())
@@ -100,6 +102,7 @@ model School {
   academicYears   AcademicYear[]
   feeStructures   FeeStructure[]
   portalRevisions PortalRevision[]
+  departments     Department[]
   
   @@index([code])
   @@index([isActive])
@@ -135,6 +138,8 @@ model User {
   studentProfile  Student?
   teacherProfile  Teacher?
   parentProfile   Parent?
+  departmentReviews DepartmentReviewer[]
+  registrationDecisions CourseRegistration[] @relation("CourseRegistrationReviewer")
   attendanceRecords Attendance[] @relation("AttendanceRecorder")
   portalChanges PortalRevision[]
 
@@ -172,6 +177,8 @@ model Student {
   // Current class
   currentClassId  String?
   currentClass    Class?    @relation("CurrentClass", fields: [currentClassId], references: [id])
+  departmentId    String?
+  department      Department? @relation(fields: [departmentId], references: [id])
   
   // Audit fields
   createdAt       DateTime  @default(now())
@@ -184,10 +191,12 @@ model Student {
   grades          Grade[]
   invoices        Invoice[]
   parentLinks     StudentParent[]
+  courseRegistrations CourseRegistration[]
 
   @@unique([schoolId, studentId])
   @@index([schoolId])
   @@index([currentClassId])
+  @@index([departmentId])
   @@map("students")
 }
 
@@ -326,6 +335,7 @@ model AcademicTerm {
   startDate       DateTime
   endDate         DateTime
   termNumber      Int          // 1, 2, 3, etc.
+  registrationOpen Boolean      @default(false)
   
   academicYearId  String
   academicYear    AcademicYear @relation(fields: [academicYearId], references: [id])
@@ -336,6 +346,9 @@ model AcademicTerm {
 
   // Relations
   exams           Exam[]
+  courseOfferings CourseOffering[]
+  courseRegistrations CourseRegistration[]
+  registrationInvoices Invoice[]
 
   @@unique([academicYearId, termNumber])
   @@map("academic_terms")
@@ -385,6 +398,7 @@ model Subject {
   
   schoolId        String
   school          School    @relation(fields: [schoolId], references: [id])
+  courseOfferings CourseOffering[]
   
   // Audit fields
   createdAt       DateTime  @default(now())
@@ -616,6 +630,8 @@ model Invoice {
   
   studentId       String
   student         Student       @relation(fields: [studentId], references: [id])
+  registrationTermId String?
+  registrationTerm   AcademicTerm? @relation(fields: [registrationTermId], references: [id])
   
   // Audit fields
   createdAt       DateTime      @default(now())
@@ -627,9 +643,90 @@ model Invoice {
   payments        Payment[]
 
   @@index([studentId])
+  @@index([studentId, registrationTermId])
   @@index([status])
   @@index([dueDate])
   @@map("invoices")
+}
+
+enum CourseRegistrationStatus {
+  SUBMITTED
+  RETURNED
+  APPROVED
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String
+  code      String
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id])
+  students  Student[]
+  reviewers DepartmentReviewer[]
+  offerings CourseOffering[]
+  registrations CourseRegistration[]
+  createdAt DateTime @default(now())
+
+  @@unique([schoolId, code])
+  @@map("departments")
+}
+
+model DepartmentReviewer {
+  departmentId String
+  userId       String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([departmentId, userId])
+  @@index([userId])
+  @@map("department_reviewers")
+}
+
+model CourseOffering {
+  id           String @id @default(cuid())
+  departmentId String
+  subjectId    String
+  termId       String
+  credits      Int
+  department   Department @relation(fields: [departmentId], references: [id])
+  subject      Subject      @relation(fields: [subjectId], references: [id])
+  term         AcademicTerm @relation(fields: [termId], references: [id])
+  registrations CourseRegistrationItem[]
+
+  @@unique([departmentId, termId, subjectId])
+  @@map("course_offerings")
+}
+
+model CourseRegistration {
+  id           String @id @default(cuid())
+  studentId    String
+  departmentId String
+  termId       String
+  status       CourseRegistrationStatus @default(SUBMITTED)
+  version      Int @default(1)
+  submittedAt  DateTime @default(now())
+  reviewedAt   DateTime?
+  reviewerId   String?
+  comment      String?
+  student      Student @relation(fields: [studentId], references: [id])
+  department   Department @relation(fields: [departmentId], references: [id])
+  term         AcademicTerm @relation(fields: [termId], references: [id])
+  reviewer     User? @relation("CourseRegistrationReviewer", fields: [reviewerId], references: [id])
+  courses      CourseRegistrationItem[]
+
+  @@unique([studentId, termId])
+  @@index([departmentId, termId, status, submittedAt])
+  @@map("course_registrations")
+}
+
+model CourseRegistrationItem {
+  registrationId String
+  offeringId     String
+  registration   CourseRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  offering       CourseOffering @relation(fields: [offeringId], references: [id])
+
+  @@id([registrationId, offeringId])
+  @@map("course_registration_items")
 }
 
 /// InvoiceItem - Individual line items in an invoice

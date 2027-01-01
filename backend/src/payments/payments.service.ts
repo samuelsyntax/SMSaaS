@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { lockStudent } from '../common/prisma/student-lock';
 import { CreateInvoiceDto, CreatePaymentDto, UpdateInvoiceStatusDto } from './dto';
 import { PaginationDto } from '../common/dto';
 import { createPaginatedResult, generateInvoiceNumber, generatePaymentNumber } from '../common/utils';
@@ -33,6 +34,12 @@ export class PaymentsService {
                 select: { schoolId: true },
             });
             if (!student) throw new NotFoundException('Student not found');
+            await lockStudent(tx, dto.studentId);
+
+            if (dto.registrationTermId && !await tx.academicTerm.findFirst({
+                where: { id: dto.registrationTermId, academicYear: { schoolId: student.schoolId, deletedAt: null } },
+                select: { id: true },
+            })) throw new BadRequestException('Choose a registration term from the student’s institution');
 
             const feeIds = [...new Set(dto.items.flatMap((item) => item.feeStructureId ? [item.feeStructureId] : []))];
             if (feeIds.length && await tx.feeStructure.count({
@@ -55,6 +62,7 @@ export class PaymentsService {
                 data: {
                     invoiceNumber,
                     studentId: dto.studentId,
+                    registrationTermId: dto.registrationTermId || undefined,
                     dueDate: new Date(dto.dueDate),
                     subtotal,
                     discount,
@@ -102,6 +110,7 @@ export class PaymentsService {
                         include: { user: { select: { firstName: true, lastName: true, email: true } } },
                     },
                     items: true,
+                    registrationTerm: { select: { name: true, academicYear: { select: { name: true } } } },
                     _count: { select: { payments: true } },
                 },
             }),
@@ -127,6 +136,7 @@ export class PaymentsService {
                 payments: {
                     orderBy: { paymentDate: 'desc' },
                 },
+                registrationTerm: { select: { name: true, academicYear: { select: { name: true } } } },
             },
         });
 
@@ -135,22 +145,28 @@ export class PaymentsService {
     }
 
     async updateInvoiceStatus(id: string, dto: UpdateInvoiceStatusDto, currentUser: AuthenticatedUser) {
-        await this.getInvoice(id, currentUser);
-        return this.prisma.invoice.update({
-            where: { id },
-            data: { status: dto.status },
+        const invoice = await this.getInvoice(id, currentUser);
+        return this.prisma.$transaction(async (tx) => {
+            await lockStudent(tx, invoice.studentId);
+            const { count } = await tx.invoice.updateMany({
+                where: { id, deletedAt: null }, data: { status: dto.status },
+            });
+            if (!count) throw new NotFoundException('Invoice not found');
+            return tx.invoice.findUniqueOrThrow({ where: { id } });
         });
     }
 
     async deleteInvoice(id: string, currentUser: AuthenticatedUser) {
         const invoice = await this.getInvoice(id, currentUser);
 
-        // Cannot delete if payments exist
-        if (invoice.payments.length > 0) {
-            throw new BadRequestException('Cannot delete invoice with existing payments');
-        }
-
-        await this.prisma.invoice.update({ where: { id }, data: { deletedAt: new Date() } });
+        await this.prisma.$transaction(async (tx) => {
+            await lockStudent(tx, invoice.studentId);
+            if (await tx.payment.findFirst({ where: { invoiceId: id }, select: { id: true } })) {
+                throw new BadRequestException('Cannot delete invoice with existing payments');
+            }
+            const { count } = await tx.invoice.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: new Date() } });
+            if (!count) throw new NotFoundException('Invoice not found');
+        });
         return { message: 'Invoice deleted successfully' };
     }
 
@@ -168,6 +184,7 @@ export class PaymentsService {
 
         const balanceAmount = invoice.balanceAmount.minus(amount);
         return this.prisma.$transaction(async (tx) => {
+            await lockStudent(tx, invoice.studentId);
             const updated = await tx.invoice.updateMany({
                 where: { id: invoice.id, deletedAt: null, status: invoice.status, balanceAmount: invoice.balanceAmount },
                 data: {

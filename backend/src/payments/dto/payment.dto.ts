@@ -44,6 +44,11 @@ export class CreateInvoiceDto {
     @IsString()
     studentId: string;
 
+    @ApiPropertyOptional({ description: 'Academic term this invoice applies to for course registration' })
+    @IsOptional()
+    @IsString()
+    registrationTermId?: string;
+
     @ApiProperty()
     @IsDateString()
     dueDate: string;
