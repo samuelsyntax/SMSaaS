@@ -73,4 +73,19 @@ After starting the development PostgreSQL instance, build the Nest API and run t
 node --env-file=.env.local scripts/futa-simulation.cjs
 ```
 
-The script starts a temporary API on port 3011 and creates a standalone database named `sms_futa_…` on the local PostgreSQL instance. It verifies tenant isolation, enrollment, attendance, grade publication and payment balances, then writes timings to `.local/futa-simulation-results.json`. The database is retained for inspection.
+The script starts a temporary API on port 3011 and creates a standalone database named `sms_futa_…` on the local PostgreSQL instance. Set `FUTA_SIM_PORT` to use a different local port. It verifies tenant isolation, enrollment, attendance, grade publication and payment balances. The database is retained for inspection.
+
+### University course registration
+
+This workflow lives on the `university-course-registration` branch. It uses the same institution accounts, subjects, academic terms, enrollments and invoices as the core portal.
+
+1. As a school administrator, open **Course Registration**. Set the credit limit and optionally require term fees to be paid in full.
+2. Add a department, assign enrolled students and appoint lecturers as reviewers. Select the department and term and offer courses from the institution’s subjects.
+3. Open the term’s registration window. When the fee requirement is on, create tuition invoices through **Fees & Payments** and select the matching **Registration term**. General invoices and bills from another term do not affect clearance.
+4. Students select courses within the credit limit and submit them. Assigned reviewers can approve or return a submission with a comment. Students can revise a returned submission while registration is open and print an approved registration.
+
+The API checks the institution, department, active enrollment, credit limit and applicable invoices. If payment is required, a term needs at least one active invoice and every active invoice assigned to the term must be paid in full. The approval step checks eligibility again. Registration uses locally recorded payments. Late-registration fees, course prerequisites and post-approval add/drop workflows are outside this stage. [FUTA registration guidance](https://firarsapp.futa.edu.ng/apps/admissions) · [FUTA student handbook](https://futa.edu.ng/futacms/fileuploads/Final_FUTA_Students_Handbook.pdf#page=84)
+
+Run `npx playwright test course-registration.spec.ts --project=chromium --workers=1` from `frontend` against the running local app. Set `PLAYWRIGHT_BASE_URL` if the preview uses a port other than 3000. On this branch the university simulation also exercises fee-gated registration and lecturer approval across its synthetic departments and writes `.local/futa-registration-results.json`.
+
+The course-registration run approved one registration in each of 49 departments against the 24,001-learner dataset. With eight concurrent work items it recorded 394 HTTP requests at a 398 ms local p95. Billing, enrollment, and registration writes coordinate on the affected student row so their checks stay consistent during concurrent requests.

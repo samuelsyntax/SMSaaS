@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { lockStudent } from '../common/prisma/student-lock';
 import { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto';
 import { PaginationDto } from '../common/dto';
 import { createPaginatedResult } from '../common/utils';
@@ -27,6 +28,7 @@ export class EnrollmentService {
                     select: { schoolId: true },
                 });
                 if (!student) throw new NotFoundException('Student not found');
+                await lockStudent(tx, dto.studentId);
                 const year = await tx.academicYear.findFirst({
                     where: {
                         id: dto.academicYearId,
@@ -59,7 +61,7 @@ export class EnrollmentService {
                     await tx.student.update({ where: { id: dto.studentId }, data: { currentClassId: dto.classId } });
                 }
                 return enrollment;
-            }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+            }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
         } catch (error) {
             if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
                 throw new ConflictException('Enrollment changed during this request. Refresh and try again.');
@@ -130,23 +132,28 @@ export class EnrollmentService {
     }
 
     async update(id: string, dto: UpdateEnrollmentDto, currentUser: AuthenticatedUser) {
-        await this.findOne(id, currentUser);
-        return this.prisma.enrollment.update({
-            where: { id },
-            data: dto,
-            include: {
-                student: {
-                    include: { user: { select: { firstName: true, lastName: true } } },
+        const enrollment = await this.findOne(id, currentUser);
+        return this.prisma.$transaction(async (tx) => {
+            await lockStudent(tx, enrollment.studentId);
+            const { count } = await tx.enrollment.updateMany({ where: { id, deletedAt: null }, data: dto });
+            if (!count) throw new NotFoundException('Enrollment not found');
+            return tx.enrollment.findUniqueOrThrow({
+                where: { id },
+                include: {
+                    student: { include: { user: { select: { firstName: true, lastName: true } } } },
+                    class: { select: { id: true, name: true, grade: true } },
+                    academicYear: { select: { id: true, name: true } },
                 },
-                class: { select: { id: true, name: true } },
-                academicYear: { select: { id: true, name: true } },
-            },
+            });
         });
     }
 
     async remove(id: string, currentUser: AuthenticatedUser) {
-        await this.findOne(id, currentUser);
-        await this.prisma.enrollment.update({ where: { id }, data: { deletedAt: new Date() } });
+        const enrollment = await this.findOne(id, currentUser);
+        await this.prisma.$transaction(async (tx) => {
+            await lockStudent(tx, enrollment.studentId);
+            await tx.enrollment.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: new Date() } });
+        });
         return { message: 'Enrollment deleted successfully' };
     }
 }

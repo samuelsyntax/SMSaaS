@@ -22,7 +22,8 @@ const schools = [
 
 const totalStudents = 24_000;
 const runId = Date.now().toString(36);
-const port = 3011;
+const port = Number(process.env.FUTA_SIM_PORT || '3011');
+assert(Number.isInteger(port) && port > 1023 && port <= 65535, 'Choose a valid local simulation port');
 const origin = `http://127.0.0.1:${port}/api`;
 const database = new URL(process.env.DATABASE_URL);
 assert(['127.0.0.1', 'localhost'].includes(database.hostname), 'Simulation requires local PostgreSQL');
@@ -73,8 +74,11 @@ async function batches(delegate, rows) {
     for (let offset = 0; offset < rows.length; offset += 800) await delegate.createMany({ data: rows.slice(offset, offset + 800) });
 }
 
-async function dataset(schoolId, yearId) {
+async function dataset(schoolId, yearId, termId) {
     const faculty = schools.flatMap(([unit, levels, programmes]) => programmes.map((programme) => ({ unit, levels, programme })));
+    const departments = faculty.map(({ unit, programme }, index) => ({
+        id: id('department', index), code: `${unit}-${index + 1}`, name: programme, schoolId,
+    }));
     const cohorts = faculty.flatMap(({ unit, levels, programme }, department) =>
         Array.from({ length: levels * 3 }, (_, index) => ({
             department, level: (Math.floor(index / 3) + 1) * 100, section: 'ABC'[index % 3], unit, programme,
@@ -87,6 +91,7 @@ async function dataset(schoolId, yearId) {
     const classes = [];
     const subjects = [];
     const enrollments = [];
+    const offerings = [];
     const attendanceHistory = [];
     for (let index = 0; index < faculty.length * 10; index++) {
         const userId = id('employee-user', index);
@@ -103,12 +108,13 @@ async function dataset(schoolId, yearId) {
             grade: String(cohort.level), section: cohort.section, capacity: size + 5, homeroomTeacherId: teacherId, schoolId,
         });
         subjects.push({ id: subjectId, name: `${cohort.programme} ${cohort.level} ${cohort.section}`, code: `${cohort.unit}-${index + 1}`, creditHours: 3, schoolId });
+        offerings.push({ id: id('offering', index), departmentId: departments[cohort.department].id, subjectId, termId, credits: 3 });
         for (let row = 0; row < size; row++) {
             const index = students.length;
             const userId = id('student-user', index);
             const studentId = id('student', index);
             accounts.push({ id: userId, email: `learner-${index}@simulation.example`, firstName: 'Learner', lastName: String(index + 1), password: passwordHash, role: 'STUDENT', schoolId });
-            students.push({ id: studentId, studentId: `SIM/${String(index + 1).padStart(5, '0')}`, userId, schoolId, currentClassId: classId });
+            students.push({ id: studentId, studentId: `SIM/${String(index + 1).padStart(5, '0')}`, userId, schoolId, currentClassId: classId, departmentId: departments[cohort.department].id });
             enrollments.push({ studentId, classId, academicYearId: yearId });
             attendanceHistory.push({ studentId, classId, date: new Date('2026-11-03'), status: index % 8 ? 'PRESENT' : 'LATE', markedById: teacherId, markedByUserId: staff.find((entry) => entry.id === teacherId).userId });
         }
@@ -117,12 +123,61 @@ async function dataset(schoolId, yearId) {
     const started = performance.now();
     await batches(prisma.user, accounts);
     await batches(prisma.teacher, staff);
+    await batches(prisma.department, departments);
+    await batches(prisma.departmentReviewer, departments.map((department, index) => ({
+        departmentId: department.id, userId: id('employee-user', index * 10),
+    })));
     await batches(prisma.class, classes);
     await batches(prisma.subject, subjects);
+    await batches(prisma.courseOffering, offerings);
     await batches(prisma.student, students);
     await batches(prisma.enrollment, enrollments);
     await batches(prisma.attendance, attendanceHistory);
-    return { schools: schools.length, programmes: faculty.length, classes, subjects, students, staff: staff.length, seedSeconds: (performance.now() - started) / 1000 };
+    return { schools: schools.length, departments, offerings, programmes: faculty.length, classes, subjects, students, staff: staff.length,
+        seedSeconds: (performance.now() - started) / 1000 };
+}
+
+async function registrationLoad(stats, termId, admin, outside) {
+    const path = 'course-registration';
+    await call(`${path}/policy`, { method: 'PATCH', token: admin, data: { maxCredits: 24, requiresPayment: true } });
+    await call(`${path}/terms/${termId}/window`, { method: 'PATCH', token: admin, data: { open: true } });
+    const start = metrics.length;
+    const concurrency = 8;
+    for (let offset = 0; offset < stats.departments.length; offset += concurrency) {
+        await Promise.all(stats.departments.slice(offset, offset + concurrency).map(async (department, lane) => {
+            const index = offset + lane;
+            const studentNumber = stats.students.findIndex((student) => student.departmentId === department.id);
+            const student = stats.students[studentNumber];
+            const offering = stats.offerings.find((row) => row.departmentId === department.id);
+            const learner = await login(`learner-${studentNumber}@simulation.example`);
+            const submit = { termId, offeringIds: [offering.id], version: 0 };
+            await call(`${path}/mine`, { method: 'POST', token: learner, data: submit, expected: 400 });
+            const invoice = await call('payments/invoices', { method: 'POST', token: admin, data: {
+                studentId: student.id, registrationTermId: termId, dueDate: '2027-02-15',
+                items: [{ description: 'Synthetic term tuition', unitPrice: 125500 }],
+            } });
+            await call('payments', { method: 'POST', token: admin, data: {
+                invoiceId: invoice.id, amount: 125500, paymentMethod: 'BANK_TRANSFER',
+            } });
+            const registration = await call(`${path}/mine`, { method: 'POST', token: learner, data: submit });
+            const lecturer = await login(`lecturer-${index * 10}@simulation.example`);
+            await call(`${path}/queue/${registration.id}`, { method: 'PATCH', token: lecturer, data: {
+                decision: 'APPROVED', version: registration.version,
+            } });
+            assert.equal((await call(`${path}/mine?termId=${termId}`, { token: learner })).registration.status, 'APPROVED');
+        }));
+    }
+    const outsideQueue = await call(`${path}/queue?status=APPROVED`, { token: outside });
+    assert.equal(outsideQueue.meta.total, 0);
+    const approved = await call(`${path}/queue?status=APPROVED`, { token: admin });
+    assert.equal(approved.meta.total, stats.departments.length);
+    const times = metrics.slice(start).map((item) => item.milliseconds).sort((a, b) => a - b);
+    return {
+        approved: approved.meta.total,
+        measuredHttpRequests: times.length,
+        concurrency,
+        p95Milliseconds: Math.round(times[Math.ceil(times.length * 0.95) - 1]),
+    };
 }
 
 async function run() {
@@ -133,14 +188,16 @@ async function run() {
         role: 'SUPER_ADMIN', password: await bcrypt.hash(password, 4),
     } });
 
-    const server = spawn(process.execPath, ['dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
+    const server = spawn(process.execPath, ['dist/main.js'], { env, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    let startupLog = '';
+    server.stdout.on('data', (chunk) => { startupLog = (startupLog + chunk.toString()).slice(-8_000); });
     try {
-        for (let retry = 0; retry < 60; retry++) {
-            if (server.exitCode !== null) throw new Error(`Simulation API exited with code ${server.exitCode}`);
-            const ready = await fetch(`${origin}/docs-json`).catch(() => null);
+        for (let retry = 0; retry < 120; retry++) {
+            if (server.exitCode !== null) throw new Error(`Simulation API exited with code ${server.exitCode}\n${startupLog}`);
+            const ready = await fetch(`${origin}/docs-json`, { signal: AbortSignal.timeout(1_500) }).catch(() => null);
             if (ready?.ok) break;
-            if (retry === 59) throw new Error('Simulation API did not become ready');
-            await new Promise((resolve) => setTimeout(resolve, 400));
+            if (retry === 119) throw new Error(`Simulation API did not become ready on port ${port}\n${startupLog}`);
+            await new Promise((resolve) => setTimeout(resolve, 500));
         }
 
         const platform = await login(actor.platform);
@@ -151,7 +208,8 @@ async function run() {
         const years = await call('exams/academic-years', { token: admin });
         assert.equal(years[0].terms.length, 2);
         const year = years[0].id;
-        const stats = await dataset(school.id, year);
+        const term = years[0].terms[0].id;
+        const stats = await dataset(school.id, year, term);
         const roster = await call('students?limit=100', { token: admin });
         assert.equal(roster.meta.total, totalStudents);
         assert.equal(roster.data.length, 100);
@@ -208,6 +266,7 @@ async function run() {
             }));
         }
         const times = metrics.slice(start).map((item) => item.milliseconds).sort((a, b) => a - b);
+        const courseRegistration = await registrationLoad(stats, term, admin, outside);
         const summary = {
             database: database.pathname.slice(1), academicUnits: stats.schools, programmes: stats.programmes,
             cohorts: stats.classes.length, learnerAccounts: stats.students.length + 1, lecturerAccounts: stats.staff,
@@ -215,12 +274,14 @@ async function run() {
             measuredHttpRequests: times.length, concurrency,
             p50Milliseconds: Math.round(times[Math.ceil(times.length * 0.50) - 1]),
             p95Milliseconds: Math.round(times[Math.ceil(times.length * 0.95) - 1]),
+            courseRegistration,
             checks: ['isolated tenants', 'student registration and enrollment', 'tuition invoice and partial payment',
-                'lecturer attendance', 'draft grades hidden from student', 'published grades and invoice visible to student'],
+                'lecturer attendance', 'draft grades hidden from student', 'published grades and invoice visible to student',
+                'departmental course registration rejected before payment and approved by assigned lecturers'],
         };
         const results = resolve(__dirname, '../../.local');
         mkdirSync(results, { recursive: true });
-        writeFileSync(resolve(results, 'futa-simulation-results.json'), JSON.stringify(summary, null, 2) + '\n');
+        writeFileSync(resolve(results, 'futa-registration-results.json'), JSON.stringify(summary, null, 2) + '\n');
         console.log(JSON.stringify(summary, null, 2));
     } finally {
         server.kill();

@@ -13,6 +13,7 @@ const routePermissions: Record<string, Role[]> = {
     '/teachers': ['SUPER_ADMIN', 'SCHOOL_ADMIN'],
     '/classes': ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'],
     '/subjects': ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'],
+    '/course-registration': ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT'],
     '/attendance': ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'],
     '/exams': ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'],
     '/grades': ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'],

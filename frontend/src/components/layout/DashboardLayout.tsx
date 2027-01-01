@@ -32,6 +32,7 @@ import {
     School as SchoolIcon,
     Class as ClassIcon,
     Book as BookIcon,
+    PlaylistAddCheck as CourseRegistrationIcon,
     Assignment as AssignmentIcon,
     EventNote as EventNoteIcon,
     Grade as GradeIcon,
@@ -89,6 +90,12 @@ const navItems: NavItem[] = [
         path: '/subjects',
         icon: <BookIcon />,
         roles: ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'],
+    },
+    {
+        title: 'Course Registration',
+        path: '/course-registration',
+        icon: <CourseRegistrationIcon />,
+        roles: ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT'],
     },
     {
         title: 'Attendance',

@@ -15,6 +15,7 @@ import { GradesModule } from './grades/grades.module';
 import { FeesModule } from './fees/fees.module';
 import { PaymentsModule } from './payments/payments.module';
 import { ReportsModule } from './reports/reports.module';
+import { CourseRegistrationModule } from './course-registration/course-registration.module';
 
 @Module({
     imports: [
@@ -37,6 +38,7 @@ import { ReportsModule } from './reports/reports.module';
         FeesModule,
         PaymentsModule,
         ReportsModule,
+        CourseRegistrationModule,
     ],
 })
 export class AppModule { }
