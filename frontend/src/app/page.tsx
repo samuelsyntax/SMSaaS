@@ -20,7 +20,7 @@ export default function Home() {
     return <Box sx={{ minHeight: '100dvh', bgcolor: '#f6f5ee' }}>
         <Container maxWidth={false} sx={{ maxWidth: 1440, px: { xs: 2.5, sm: 5, xl: 7 } }}>
             <Box component="header"
-                sx={{ display: 'flex', alignItems: 'center', minHeight: { xs: 68, md: 88 }, borderBottom: '1px solid', borderColor: 'divider' }}>
+                sx={{ display: 'flex', alignItems: 'center', minHeight: { xs: 68, md: 88 } }}>
                 <Brand />
             </Box>
             <Box component="main">
