@@ -10,11 +10,12 @@ Use Node.js 20.6 or newer, npm, and a running Docker engine with Docker Compose 
 npm ci
 npm --prefix backend ci
 npm --prefix frontend ci
+npm --prefix backend run prisma:generate
 npm run local:setup
 npm run dev:local
 ```
 
-`local:setup` creates an ignored `backend/.env.local`, starts a PostgreSQL 16 container on loopback port 55432, applies the migration and seeds demo data. The Compose database volume survives restarts. The setup command always targets that loopback database. It does not read the existing database connection from `backend/.env`.
+`local:setup` creates an ignored `backend/.env.local`, uses the development PostgreSQL instance on loopback port 55432 or starts it with Compose, applies the migrations and seeds demo data. The Compose database volume survives restarts. The setup command always targets that loopback database.
 
 - [SMSaaS](http://localhost:3000)
 - [API and Swagger](http://127.0.0.1:3001/api/docs)
@@ -61,3 +62,15 @@ npx playwright test portal-workflow.spec.ts --project=chromium --workers=1
 ```
 
 Run the browser test with both application servers running and the local database seeded. It creates an isolated test institution and archives it afterward. The broader API integration suite is in `backend/test`. Run it against a dedicated seeded local database because several suites write records. Some older browser specs still use selectors and fields from earlier versions of the UI.
+
+### University-scale simulation
+
+The simulation uses the Federal University of Technology, Akure's published schools and programmes as the basis for a synthetic university of 24,000 students. It uses fictional account names, course codes, attendance and fee records. Portal behavior and timing are measured on the local machine. [FUTA academic schools](https://schools.futa.edu.ng/) · [FUTA School of Computing](https://soc.futa.edu.ng/) · [FUTA enrollment and payment guidance](https://firarsapp.futa.edu.ng/apps/admissions)
+
+After starting the development PostgreSQL instance, build the Nest API and run this command from `backend`.
+
+```sh
+node --env-file=.env.local scripts/futa-simulation.cjs
+```
+
+The script starts a temporary API on port 3011 and creates a standalone database named `sms_futa_…` on the local PostgreSQL instance. It verifies tenant isolation, enrollment, attendance, grade publication and payment balances, then writes timings to `.local/futa-simulation-results.json`. The database is retained for inspection.

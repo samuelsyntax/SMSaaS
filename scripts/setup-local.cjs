@@ -2,13 +2,14 @@ const { randomBytes } = require('node:crypto');
 const { existsSync, writeFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { createConnection } = require('node:net');
 
 const root = resolve(__dirname, '..');
 const backend = resolve(root, 'backend');
 const envFile = resolve(backend, '.env.local');
 const database = 'postgresql://sms_local:sms_local_dev@127.0.0.1:55432/sms_dev?schema=public';
 
-// Explicitly supply Compose's database to every setup subprocess.
+// Keep setup pointed at the dedicated loopback database.
 const env = { ...process.env, DATABASE_URL: database, DIRECT_URL: database };
 
 function run(command, args, cwd) {
@@ -17,7 +18,17 @@ function run(command, args, cwd) {
     if (result.status !== 0) throw new Error(`${command} exited with status ${result.status}`);
 }
 
-try {
+function databasePortIsOpen() {
+    return new Promise((resolve) => {
+        const socket = createConnection({ host: '127.0.0.1', port: 55432 });
+        socket.setTimeout(1_000);
+        socket.once('connect', () => { socket.destroy(); resolve(true); });
+        socket.once('error', () => resolve(false));
+        socket.once('timeout', () => { socket.destroy(); resolve(false); });
+    });
+}
+
+async function setup() {
     if (!existsSync(resolve(backend, 'node_modules/prisma/build/index.js'))) {
         throw new Error('Install the repository dependencies before setting up the local database.');
     }
@@ -35,10 +46,16 @@ try {
         ].join('\n'), { flag: 'wx', mode: 0o600 });
     }
 
-    run('docker', ['compose', 'up', '-d', '--wait', 'db'], root);
+    if (await databasePortIsOpen()) {
+        console.log('Using the database already listening on 127.0.0.1:55432.');
+    } else {
+        run('docker', ['compose', 'up', '-d', '--wait', 'db'], root);
+    }
     run(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], backend);
     run(process.execPath, ['-r', 'ts-node/register', 'prisma/seed.ts'], backend);
-} catch (error) {
+}
+
+setup().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
-}
+});
