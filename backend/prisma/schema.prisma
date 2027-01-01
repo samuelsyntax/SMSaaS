@@ -99,6 +99,7 @@ model School {
   subjects        Subject[]
   academicYears   AcademicYear[]
   feeStructures   FeeStructure[]
+  portalRevisions PortalRevision[]
   
   @@index([code])
   @@index([isActive])
@@ -135,6 +136,7 @@ model User {
   teacherProfile  Teacher?
   parentProfile   Parent?
   attendanceRecords Attendance[] @relation("AttendanceRecorder")
+  portalChanges PortalRevision[]
 
   @@index([email])
   @@index([schoolId])
@@ -157,6 +159,7 @@ model Student {
   emergencyPhone  String?
   bloodGroup      String?
   medicalNotes    String?
+  customFields    Json      @default("{}")
   admissionDate   DateTime  @default(now())
   
   // Foreign keys
@@ -186,6 +189,22 @@ model Student {
   @@index([schoolId])
   @@index([currentClassId])
   @@map("students")
+}
+
+model PortalRevision {
+  id          String   @id @default(cuid())
+  schoolId    String
+  version     Int
+  configuration Json
+  summary     String
+  restoredVersion Int?
+  createdAt   DateTime @default(now())
+  createdById String?
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, version])
+  @@map("portal_revisions")
 }
 
 /// Teacher - Teacher profile linked to User

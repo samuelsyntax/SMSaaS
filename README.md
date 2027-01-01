@@ -74,3 +74,17 @@ node --env-file=.env.local scripts/futa-simulation.cjs
 ```
 
 The script starts a temporary API on port 3011 and creates a standalone database named `sms_futa_…` on the local PostgreSQL instance. It verifies tenant isolation, enrollment, attendance, grade publication and payment balances, then writes timings to `.local/futa-simulation-results.json`. The database is retained for inspection.
+
+The first run provisioned 24,001 learners and 490 lecturers across 693 cohorts, with 24,035 attendance records. The measured portion performed 160 HTTP requests with 12 concurrent work items. Local p50 was 298 ms and p95 was 1,072 ms. The test mapped programmes and levels to existing cohorts. FUTA-style course approval, full-payment registration gates, transcript processing and department-level staff permissions are separate workflows.
+
+### Portal customization
+
+On the `portal-customization-ai` branch, school administrators can open **Portal settings** to request changes to the theme, title, welcome message, module labels, enabled features and student intake fields. A preview shows the proposed settings before they can be published. Publishing updates the current institution's configuration. Restoring a previous version creates a new revision and retains existing data.
+
+The API enforces optional attendance, grade and billing capabilities and validates student intake fields against the institution's published configuration. Requests cannot generate application code or alter access roles. Configuration fields and supplied request text are the inputs to the planner. Student records are never retrieved for a proposal.
+
+Set `OPENAI_API_KEY` in `backend/.env.local` to enable the OpenAI planner. `PORTAL_AI_MODEL` can override the default `gpt-5-mini`. Without a provider key the portal uses a local rules preview for the supported example requests. The OpenAI adapter uses structured outputs. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+For a school-level rollback, restore a version from **Version history**. To remove the feature from the deployment, run the `smsaas-local-portal` branch. The feature branch migration adds configuration storage and student metadata, so switching branches does not require dropping those records.
+
+Run `npx playwright test portal-customization.spec.ts --project=chromium --workers=1` from `frontend` with the local servers running. The browser test uses local rules, and the backend suite exercises the OpenAI response contract with a mocked response.

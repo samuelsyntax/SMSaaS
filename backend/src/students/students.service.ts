@@ -3,6 +3,7 @@ import {
     NotFoundException,
     ConflictException,
     ForbiddenException,
+    BadRequestException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
@@ -11,13 +12,25 @@ import { CreateStudentDto, UpdateStudentDto } from './dto';
 import { PaginationDto } from '../common/dto';
 import { createPaginatedResult } from '../common/utils';
 import { PaginatedResult, AuthenticatedUser, Role } from '../common/types';
+import { PortalService } from '../portal/portal.service';
+import { validateStudentFields } from '../portal/portal-config';
 
 @Injectable()
 export class StudentsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly configService: ConfigService,
+        private readonly portals: PortalService,
     ) { }
+
+    private async intakeFields(schoolId: string, values: Record<string, unknown>, creating: boolean) {
+        const { configuration } = await this.portals.current(schoolId);
+        try {
+            return validateStudentFields(configuration, values, creating);
+        } catch (error) {
+            throw new BadRequestException(error instanceof Error ? error.message : 'Invalid student fields');
+        }
+    }
 
     async create(dto: CreateStudentDto, currentUser: AuthenticatedUser) {
         // Check email uniqueness
@@ -37,6 +50,7 @@ export class StudentsService {
         if (!schoolId) {
             throw new ForbiddenException('School ID is required');
         }
+        const customFields = await this.intakeFields(schoolId, dto.customFields ?? {}, true);
 
         // Generate student ID
         const studentCount = await this.prisma.student.count({
@@ -80,6 +94,7 @@ export class StudentsService {
                     bloodGroup: dto.bloodGroup,
                     medicalNotes: dto.medicalNotes,
                     currentClassId: dto.currentClassId,
+                    customFields,
                 },
                 include: {
                     user: {
@@ -166,6 +181,8 @@ export class StudentsService {
                 id,
                 deletedAt: null,
                 ...(schoolId && { schoolId }),
+                ...(currentUser.role === Role.STUDENT && { userId: currentUser.id }),
+                ...(currentUser.role === Role.PARENT && { parentLinks: { some: { parent: { userId: currentUser.id, deletedAt: null } } } }),
             },
             include: {
                 user: {
@@ -205,6 +222,7 @@ export class StudentsService {
 
     async update(id: string, dto: UpdateStudentDto, currentUser: AuthenticatedUser) {
         const student = await this.findOne(id, currentUser);
+        const fieldUpdates = dto.customFields ? await this.intakeFields(student.schoolId, dto.customFields, false) : undefined;
 
         // Check email uniqueness if changing
         if (dto.email && dto.email !== student.user.email) {
@@ -252,6 +270,7 @@ export class StudentsService {
                     bloodGroup: dto.bloodGroup,
                     medicalNotes: dto.medicalNotes,
                     currentClassId: dto.currentClassId,
+                    customFields: fieldUpdates && { ...(student.customFields as Record<string, string | number | boolean | null>), ...fieldUpdates },
                 },
             });
         });

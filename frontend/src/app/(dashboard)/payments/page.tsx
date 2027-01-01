@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import { Add, ReceiptLongOutlined } from '@mui/icons-material';
 import { api } from '@/lib/api';
+import { usePortal } from '@/lib/portal';
 import { useAuthStore } from '@/lib/store';
 import { Student } from '@/types';
 
@@ -37,6 +38,7 @@ function studentName(student: Student) {
 }
 
 export default function PaymentsPage() {
+    const { configuration } = usePortal();
     const user = useAuthStore((state) => state.user);
     const queryClient = useQueryClient();
     const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'SCHOOL_ADMIN';
@@ -127,7 +129,7 @@ export default function PaymentsPage() {
         <Stack spacing={3}>
             <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={2}>
                 <Box>
-                    <Typography variant="h4" component="h1">Fees & Payments</Typography>
+                    <Typography variant="h4" component="h1">{configuration.labels.payments}</Typography>
                     <Typography color="text.secondary" sx={{ mt: 0.75 }}>
                         {isAdmin ? 'Issue invoices, record payments and check outstanding balances.' : 'View your invoices and outstanding balances.'}
                     </Typography>

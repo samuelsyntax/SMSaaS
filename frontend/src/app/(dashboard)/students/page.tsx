@@ -10,10 +10,12 @@ import {
     Typography,
     Button,
     Card,
+    Checkbox,
     Dialog,
     DialogTitle,
     DialogContent,
     DialogActions,
+    FormControlLabel,
     TextField,
     IconButton,
     Tooltip,
@@ -26,6 +28,7 @@ import { api } from '@/lib/api';
 import { Student } from '@/types';
 import { isAxiosError } from 'axios';
 import { EnrollmentDialog } from '@/components/EnrollmentDialog';
+import { usePortal } from '@/lib/portal';
 
 interface StudentFormData {
     email: string;
@@ -36,11 +39,13 @@ interface StudentFormData {
     dateOfBirth?: string;
     gender?: string;
     address?: string;
+    customFields?: Student['customFields'];
 }
 
 export default function StudentsPage() {
     const queryClient = useQueryClient();
     const role = useAuthStore((state) => state.user?.role);
+    const { configuration } = usePortal();
     const canManage = role === 'SCHOOL_ADMIN' || role === 'SUPER_ADMIN';
     const [enrollingStudent, setEnrollingStudent] = useState<Student | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
@@ -87,6 +92,13 @@ export default function StudentsPage() {
     const handleOpenDialog = (student?: Student) => {
         createMutation.reset();
         updateMutation.reset();
+        const customFields = Object.fromEntries(configuration.studentFields.map((field) => {
+            const stored = student?.customFields?.[field.key];
+            const matches = (field.type === 'text' && typeof stored === 'string') ||
+                (field.type === 'number' && typeof stored === 'number') ||
+                (field.type === 'checkbox' && typeof stored === 'boolean');
+            return [field.key, matches ? stored : field.type === 'checkbox' ? false : null];
+        }));
         if (student) {
             setEditingStudent(student);
             reset({
@@ -97,6 +109,7 @@ export default function StudentsPage() {
                 dateOfBirth: student.dateOfBirth ? new Date(student.dateOfBirth).toISOString().split('T')[0] : '',
                 gender: student.gender || '',
                 address: student.address || '',
+                customFields,
             });
         } else {
             setEditingStudent(null);
@@ -109,6 +122,7 @@ export default function StudentsPage() {
                 dateOfBirth: '',
                 gender: '',
                 address: '',
+                customFields,
             });
         }
         setOpenDialog(true);
@@ -125,6 +139,8 @@ export default function StudentsPage() {
             ...formData,
             dateOfBirth: formData.dateOfBirth || undefined,
             gender: formData.gender || undefined,
+            customFields: editingStudent ? Object.fromEntries(Object.entries(formData.customFields ?? {})
+                .filter(([key, value]) => value !== null || editingStudent.customFields?.[key] != null)) : formData.customFields,
         };
         if (editingStudent) {
             updateMutation.mutate({ id: editingStudent.id, data: payload });
@@ -199,7 +215,7 @@ export default function StudentsPage() {
         <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h4" component="h1" fontWeight={600}>
-                    Students
+                    {configuration.labels.students}
                 </Typography>
                 {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
                     Add Student
@@ -233,6 +249,18 @@ export default function StudentsPage() {
                             {mutationError && <Alert severity="error">
                                 {Array.isArray(errorMessage) ? errorMessage.join('. ') : errorMessage || 'The student could not be saved.'}
                             </Alert>}
+                            {configuration.studentFields.map((definition) => <Controller key={definition.key} control={control}
+                                name={`customFields.${definition.key}`}
+                                render={({ field }) => definition.type === 'checkbox'
+                                    ? <FormControlLabel label={definition.label} control={<Checkbox checked={field.value === true}
+                                        onChange={(_, checked) => field.onChange(checked)} />} />
+                                    : <TextField label={definition.label} fullWidth required={definition.required && !editingStudent}
+                                        type={definition.type === 'number' ? 'number' : 'text'} value={field.value ?? ''}
+                                        onChange={(event) => {
+                                            const value = event.target.value;
+                                            field.onChange(value === '' ? null : definition.type === 'number' ? Number(value) : value);
+                                        }} />}
+                            />)}
                             <Controller
                                 name="firstName"
                                 control={control}

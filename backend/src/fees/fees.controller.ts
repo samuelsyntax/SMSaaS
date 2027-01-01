@@ -7,10 +7,12 @@ import { Roles, CurrentUser } from '../common/decorators';
 import { SchoolGuard } from '../common/guards';
 import { Role } from '../common/types';
 import { AuthenticatedUser } from '../common/types';
+import { RequiresPortalCapability } from '../portal/portal-capability.guard';
 
 @ApiTags('Fees')
 @ApiBearerAuth()
 @Controller('fees')
+@RequiresPortalCapability('payments')
 @UseGuards(SchoolGuard)
 export class FeesController {
     constructor(private readonly feesService: FeesService) { }

@@ -5,6 +5,7 @@ import { Roles, CurrentUser } from '../common/decorators';
 import { SchoolGuard } from '../common/guards';
 import { Role } from '../common/types';
 import { AuthenticatedUser } from '../common/types';
+import { RequiresPortalCapability } from '../portal/portal-capability.guard';
 
 @ApiTags('Reports')
 @ApiBearerAuth()
@@ -34,6 +35,7 @@ export class ReportsController {
     // ============================================================================
 
     @Get('attendance')
+    @RequiresPortalCapability('attendance')
     @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN, Role.TEACHER)
     @ApiOperation({ summary: 'Get attendance report' })
     @ApiQuery({ name: 'classId', required: false })
@@ -49,6 +51,7 @@ export class ReportsController {
     }
 
     @Get('attendance/class/:classId/date/:date')
+    @RequiresPortalCapability('attendance')
     @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN, Role.TEACHER)
     @ApiOperation({ summary: 'Get class attendance summary for a date' })
     getClassAttendanceSummary(
@@ -64,6 +67,7 @@ export class ReportsController {
     // ============================================================================
 
     @Get('grades/student/:studentId')
+    @RequiresPortalCapability('grades')
     @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN, Role.TEACHER, Role.STUDENT, Role.PARENT)
     @ApiOperation({ summary: 'Get student grade report' })
     @ApiQuery({ name: 'academicYearId', required: true })
@@ -76,6 +80,7 @@ export class ReportsController {
     }
 
     @Get('grades/class/:classId/exam/:examId')
+    @RequiresPortalCapability('grades')
     @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN, Role.TEACHER)
     @ApiOperation({ summary: 'Get class grade summary for an exam' })
     getClassGradeSummary(
@@ -91,6 +96,7 @@ export class ReportsController {
     // ============================================================================
 
     @Get('financial')
+    @RequiresPortalCapability('payments')
     @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN)
     @ApiOperation({ summary: 'Get financial report' })
     @ApiQuery({ name: 'from', required: true })
@@ -104,6 +110,7 @@ export class ReportsController {
     }
 
     @Get('financial/outstanding')
+    @RequiresPortalCapability('payments')
     @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN)
     @ApiOperation({ summary: 'Get outstanding fees report' })
     getOutstandingFeesReport(@CurrentUser() currentUser: AuthenticatedUser) {

@@ -4,6 +4,7 @@ import {
     IsEnum,
     IsDateString,
     IsEmail,
+    IsObject,
     MinLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
@@ -17,6 +18,11 @@ export class StudentQueryDto extends PaginationDto {
 }
 
 export class CreateStudentDto {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsObject()
+    customFields?: Record<string, unknown>;
+
     // User fields
     @ApiProperty({ example: 'student@school.com' })
     @IsEmail()

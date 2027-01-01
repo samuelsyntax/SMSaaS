@@ -23,6 +23,7 @@ import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import { api } from '@/lib/api';
+import { usePortal } from '@/lib/portal';
 import { Teacher } from '@/types';
 
 interface TeacherFormData {
@@ -36,6 +37,7 @@ interface TeacherFormData {
 }
 
 export default function TeachersPage() {
+    const { configuration } = usePortal();
     const queryClient = useQueryClient();
     const router = useRouter();
     const { user, isHydrated } = useAuthStore();
@@ -185,7 +187,7 @@ export default function TeachersPage() {
         <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h4" fontWeight={600}>
-                    Teachers
+                    {configuration.labels.teachers}
                 </Typography>
                 <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
                     Add Teacher

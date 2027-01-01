@@ -7,6 +7,7 @@ import { Box, CircularProgress } from '@mui/material';
 import { DashboardLayout } from '@/components/layout';
 import { useAuthStore } from '@/lib/store';
 import { useRouteGuard } from '@/lib/useRouteGuard';
+import { PortalTheme } from '@/components/providers/PortalTheme';
 
 export default function DashboardRootLayout({ children }: { children: ReactNode }) {
     const router = useRouter();
@@ -35,7 +36,7 @@ export default function DashboardRootLayout({ children }: { children: ReactNode 
     }
 
     return (
-        <DashboardLayout>{children}</DashboardLayout>
+        <PortalTheme><DashboardLayout>{children}</DashboardLayout></PortalTheme>
     );
 }
 

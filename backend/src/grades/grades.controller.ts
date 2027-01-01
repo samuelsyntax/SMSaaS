@@ -6,10 +6,12 @@ import { Roles, CurrentUser } from '../common/decorators';
 import { SchoolGuard } from '../common/guards';
 import { Role } from '../common/types';
 import { AuthenticatedUser } from '../common/types';
+import { RequiresPortalCapability } from '../portal/portal-capability.guard';
 
 @ApiTags('Grades')
 @ApiBearerAuth()
 @Controller('grades')
+@RequiresPortalCapability('grades')
 @UseGuards(SchoolGuard)
 export class GradesController {
     constructor(private readonly gradesService: GradesService) { }

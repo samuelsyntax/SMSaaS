@@ -42,6 +42,7 @@ import {
     ChevronLeft as ChevronLeftIcon,
 } from '@mui/icons-material';
 import { useAuthStore } from '@/lib/store';
+import { portalLabel, portalRouteEnabled, usePortal } from '@/lib/portal';
 import { Role } from '@/types';
 
 const drawerWidth = 244;
@@ -135,13 +136,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     const router = useRouter();
     const pathname = usePathname();
     const { user, logout } = useAuthStore();
+    const { configuration } = usePortal();
     const queryClient = useQueryClient();
     const { data: school } = useQuery({
         queryKey: ['current-school', user?.schoolId],
         queryFn: async () => (await api.getCurrentSchool()).data,
         enabled: !!user?.schoolId && user.role !== 'SUPER_ADMIN',
     });
-    const workspaceName = user?.role === 'SUPER_ADMIN' ? 'Platform administration' : school?.name || 'School workspace';
+    const workspaceName = user?.role === 'SUPER_ADMIN' ? 'Platform administration' : configuration.title || school?.name || 'School workspace';
 
     const handleDrawerToggle = () => {
         setMobileOpen(!mobileOpen);
@@ -162,7 +164,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     };
 
     const filteredNavItems = navItems.filter(
-        (item) => user && item.roles.includes(user.role)
+        (item) => user && item.roles.includes(user.role) && portalRouteEnabled(item.path, configuration)
     );
 
     const drawer = (
@@ -201,13 +203,20 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                             }}
                         >
                             <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
-                            <ListItemText primary={item.title} />
+                            <ListItemText primary={portalLabel(item.path, item.title, configuration)} />
                         </ListItemButton>
                     </ListItem>
                 ))}
             </List>
             <Divider />
             <List sx={{ px: 1.5, pb: 2 }}>
+                {user?.role === 'SCHOOL_ADMIN' && <ListItem disablePadding>
+                    <ListItemButton component={Link} href="/portal-settings" selected={pathname === '/portal-settings'}
+                        onClick={() => setMobileOpen(false)} sx={{ borderRadius: 2 }}>
+                        <ListItemIcon sx={{ minWidth: 40 }}><SettingsIcon /></ListItemIcon>
+                        <ListItemText primary="Portal settings" />
+                    </ListItemButton>
+                </ListItem>}
                 <ListItem disablePadding>
                     <ListItemButton
                         component={Link}

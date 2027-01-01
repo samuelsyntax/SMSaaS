@@ -27,6 +27,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { isAxiosError } from 'axios';
 import { useAuthStore } from '@/lib/store';
 import { api } from '@/lib/api';
+import { usePortal } from '@/lib/portal';
 import { ExamType } from '@/types';
 
 interface ExamFormData {
@@ -59,6 +60,7 @@ interface Exam {
 }
 
 export default function ExamsPage() {
+    const { configuration } = usePortal();
     const queryClient = useQueryClient();
     const user = useAuthStore((state) => state.user);
     const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'SCHOOL_ADMIN';
@@ -268,7 +270,7 @@ export default function ExamsPage() {
         <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h4" fontWeight={600}>
-                    Exams
+                    {configuration.labels.exams}
                 </Typography>
                 {canEdit && (
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>

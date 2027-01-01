@@ -105,6 +105,11 @@ export const api = {
     createSchool: (data: object) => apiClient.post('/schools', data),
     provisionSchool: (data: object) => apiClient.post('/schools/provision', data),
     getCurrentSchool: () => apiClient.get('/schools/current'),
+    getPortalConfiguration: () => apiClient.get('/portal/configuration'),
+    getPortalRevisions: () => apiClient.get('/portal/revisions'),
+    previewPortal: (prompt: string) => apiClient.post('/portal/preview', { prompt }),
+    publishPortal: (data: object) => apiClient.post('/portal/publish', data),
+    restorePortal: (baseVersion: number, version: number) => apiClient.post('/portal/restore', { baseVersion, version }),
     updateSchool: (id: string, data: object) => apiClient.patch(`/schools/${id}`, data),
     deleteSchool: (id: string) => apiClient.delete(`/schools/${id}`),
 

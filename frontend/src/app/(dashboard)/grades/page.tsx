@@ -26,6 +26,7 @@ import {
 } from '@mui/material';
 import { useAuthStore } from '@/lib/store';
 import { api } from '@/lib/api';
+import { usePortal } from '@/lib/portal';
 
 interface GradeEntry {
     studentId: string;
@@ -36,6 +37,7 @@ interface GradeEntry {
 }
 
 export default function GradesPage() {
+    const { configuration } = usePortal();
     const queryClient = useQueryClient();
     const user = useAuthStore((state) => state.user);
     const canEdit = user?.role === 'SUPER_ADMIN' || user?.role === 'SCHOOL_ADMIN' || user?.role === 'TEACHER';
@@ -271,7 +273,7 @@ export default function GradesPage() {
     return (
         <Box>
             <Typography variant="h4" component="h1" fontWeight={600} gutterBottom>
-                Grades
+                {configuration.labels.grades}
             </Typography>
             <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
                 Enter and manage student grades for exams.

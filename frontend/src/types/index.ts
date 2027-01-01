@@ -73,6 +73,7 @@ export interface User {
 
 export interface Student {
     id: string;
+    customFields?: Record<string, string | number | boolean | null>;
     studentId: string;
     dateOfBirth?: Date;
     gender?: Gender;

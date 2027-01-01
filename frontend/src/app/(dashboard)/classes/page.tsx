@@ -26,6 +26,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/store';
 import { api } from '@/lib/api';
+import { usePortal } from '@/lib/portal';
 import { ClassEntity } from '@/types';
 
 interface ClassFormData {
@@ -38,6 +39,7 @@ interface ClassFormData {
 }
 
 export default function ClassesPage() {
+    const { configuration } = usePortal();
     const queryClient = useQueryClient();
     const router = useRouter();
     const { user, isHydrated } = useAuthStore();
@@ -215,7 +217,7 @@ export default function ClassesPage() {
         <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h4" fontWeight={600}>
-                    Classes
+                    {configuration.labels.classes}
                 </Typography>
                 {isAdmin && (
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>

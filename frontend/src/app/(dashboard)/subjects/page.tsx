@@ -19,6 +19,7 @@ import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import { api } from '@/lib/api';
+import { usePortal } from '@/lib/portal';
 import { Subject } from '@/types';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/store';
@@ -31,6 +32,7 @@ interface SubjectFormData {
 }
 
 export default function SubjectsPage() {
+    const { configuration } = usePortal();
     const queryClient = useQueryClient();
     const router = useRouter();
     const { user, isHydrated } = useAuthStore();
@@ -157,7 +159,7 @@ export default function SubjectsPage() {
         <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h4" fontWeight={600}>
-                    Subjects
+                    {configuration.labels.subjects}
                 </Typography>
                 <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
                     Add Subject
