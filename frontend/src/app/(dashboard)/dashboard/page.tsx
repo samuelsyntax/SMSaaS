@@ -1,205 +1,91 @@
 'use client';
 
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import {
-    Box,
-    Grid,
-    Card,
-    CardContent,
-    Typography,
-    Skeleton,
-} from '@mui/material';
-import {
-    People as PeopleIcon,
-    School as SchoolIcon,
-    Class as ClassIcon,
-    Receipt as ReceiptIcon,
-    TrendingUp as TrendingUpIcon,
-} from '@mui/icons-material';
+import { Alert, Box, Button, Card, CardContent, Grid, LinearProgress, Skeleton, Stack, Typography } from '@mui/material';
+import { ApartmentOutlined, ArrowForward, AutoStoriesOutlined, EventAvailableOutlined, GroupsOutlined, ReceiptLongOutlined, SchoolOutlined } from '@mui/icons-material';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { DashboardStats } from '@/types';
 
-interface StatCardProps {
-    title: string;
-    value: number | string;
-    icon: React.ReactNode;
-    color: string;
-    subtitle?: string;
-}
-
-function StatCard({ title, value, icon, color, subtitle }: StatCardProps) {
-    return (
-        <Card sx={{ height: '100%' }}>
-            <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <Box>
-                        <Typography color="text.secondary" variant="body2" gutterBottom>
-                            {title}
-                        </Typography>
-                        <Typography variant="h4" fontWeight={600}>
-                            {value}
-                        </Typography>
-                        {subtitle && (
-                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                                {subtitle}
-                            </Typography>
-                        )}
-                    </Box>
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: 48,
-                            height: 48,
-                            borderRadius: 2,
-                            bgcolor: `${color}.100`,
-                            color: `${color}.main`,
-                        }}
-                    >
-                        {icon}
-                    </Box>
-                </Box>
-            </CardContent>
-        </Card>
-    );
-}
-
-function StatCardSkeleton() {
-    return (
-        <Card>
-            <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Box>
-                        <Skeleton width={100} height={20} />
-                        <Skeleton width={60} height={40} />
-                    </Box>
-                    <Skeleton variant="rounded" width={48} height={48} />
-                </Box>
-            </CardContent>
-        </Card>
-    );
-}
-
 export default function DashboardPage() {
-    const { user } = useAuthStore();
-
-    const { data: stats, isLoading } = useQuery<DashboardStats>({
-        queryKey: ['dashboard-stats'],
-        queryFn: async () => {
-            const response = await api.getDashboardStats();
-            return response.data;
-        },
+    const user = useAuthStore((state) => state.user);
+    const platform = user?.role === 'SUPER_ADMIN';
+    const learner = user?.role === 'STUDENT' || user?.role === 'PARENT';
+    const teacher = user?.role === 'TEACHER';
+    const { data, isLoading, isError, refetch } = useQuery<DashboardStats>({
+        queryKey: ['dashboard-stats', user?.id],
+        queryFn: async () => (await api.getDashboardStats()).data,
+        enabled: !learner && !!user,
     });
+    const actions = platform
+        ? [{ label: 'Manage schools', href: '/schools', icon: ApartmentOutlined }]
+        : learner
+            ? [{ label: 'Exams', href: '/exams', icon: AutoStoriesOutlined }, { label: 'Grades', href: '/grades', icon: SchoolOutlined }, { label: 'Fees & payments', href: '/payments', icon: ReceiptLongOutlined }]
+            : teacher
+                ? [{ label: 'Take attendance', href: '/attendance', icon: EventAvailableOutlined }, { label: 'Enter grades', href: '/grades', icon: AutoStoriesOutlined }]
+                : [{ label: 'Add students', href: '/students', icon: GroupsOutlined }, { label: 'Manage classes', href: '/classes', icon: SchoolOutlined }, { label: 'Take attendance', href: '/attendance', icon: EventAvailableOutlined }];
+    const stats = [
+        { label: 'Total Students', value: data?.students, icon: GroupsOutlined, bg: '#e8f1e9' },
+        { label: 'Total Teachers', value: data?.teachers, icon: SchoolOutlined, bg: '#f8eddd' },
+        { label: 'Total Classes', value: data?.classes, icon: AutoStoriesOutlined, bg: '#e9eff8' },
+        ...(!teacher ? [{ label: 'Pending Invoices', value: data?.pendingInvoices, icon: ReceiptLongOutlined, bg: '#f7eee0' }] : []),
+    ];
+    const today = data?.todayAttendance;
+    const date = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
 
     return (
-        <Box>
-            <Typography variant="h4" fontWeight={600} gutterBottom>
-                Dashboard
-            </Typography>
-            <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-                Welcome back, {user?.firstName}! Here's what's happening today.
-            </Typography>
-
-            <Grid container spacing={3}>
-                {isLoading ? (
-                    <>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCardSkeleton />
-                        </Grid>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCardSkeleton />
-                        </Grid>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCardSkeleton />
-                        </Grid>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCardSkeleton />
-                        </Grid>
-                    </>
-                ) : (
-                    <>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCard
-                                title="Total Students"
-                                value={stats?.students || 0}
-                                icon={<PeopleIcon />}
-                                color="primary"
-                            />
-                        </Grid>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCard
-                                title="Total Teachers"
-                                value={stats?.teachers || 0}
-                                icon={<SchoolIcon />}
-                                color="secondary"
-                            />
-                        </Grid>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCard
-                                title="Total Classes"
-                                value={stats?.classes || 0}
-                                icon={<ClassIcon />}
-                                color="success"
-                            />
-                        </Grid>
-                        <Grid item xs={12} sm={6} md={3}>
-                            <StatCard
-                                title="Pending Invoices"
-                                value={stats?.pendingInvoices || 0}
-                                icon={<ReceiptIcon />}
-                                color="warning"
-                            />
-                        </Grid>
-                    </>
-                )}
-            </Grid>
-
-            {/* Today's Attendance Summary */}
-            <Box sx={{ mt: 4 }}>
-                <Typography variant="h6" fontWeight={600} gutterBottom>
-                    Today's Attendance
+        <Stack spacing={3.5}>
+            <Box>
+                <Typography component="h1" variant="h4">Dashboard</Typography>
+                <Typography color="text.secondary" sx={{ mt: 0.75 }}>{date}</Typography>
+            </Box>
+            <Box sx={{ borderRadius: 4, p: { xs: 3, sm: 4 }, bgcolor: '#17392e', color: '#f6f7ee', backgroundImage: 'repeating-radial-gradient(circle at 108% 90%, #b7d6b328 0px, #b7d6b328 1px, transparent 2px, transparent 29px)' }}>
+                <Typography component="h2" sx={{ fontFamily: 'Georgia, serif', fontSize: { xs: '2rem', sm: '3rem' }, lineHeight: 1.05, letterSpacing: '-0.04em' }}>
+                    Welcome back, {user?.firstName}
                 </Typography>
-                <Grid container spacing={3}>
-                    <Grid item xs={12} md={4}>
-                        <Card>
+                {platform && <Typography sx={{ mt: 1.5, color: '#cadaee' }}>Create an institution portal and set up its first academic year.</Typography>}
+                {platform && <Button component={Link} href="/schools" variant="contained" endIcon={<ArrowForward />}
+                    sx={{ mt: 2.5, bgcolor: '#d9edaa', color: '#17392e', '&:hover': { bgcolor: '#c7e28f' } }}>Manage schools</Button>}
+            </Box>
+            {isError && <Alert severity="error" action={<Button color="inherit" onClick={() => refetch()}>Retry</Button>}>Dashboard statistics could not be loaded.</Alert>}
+            {!learner && !isError && <Grid container spacing={2}>
+                {stats.map(({ label, value, icon: Icon, bg }) => (
+                    <Grid item key={label} xs={12} sm={6} lg={teacher ? 4 : 3}>
+                        <Card sx={{ height: '100%' }}>
                             <CardContent>
-                                <Box sx={{ textAlign: 'center' }}>
-                                    <Box
-                                        sx={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            width: 80,
-                                            height: 80,
-                                            borderRadius: '50%',
-                                            bgcolor: 'success.100',
-                                            color: 'success.main',
-                                            mb: 2,
-                                        }}
-                                    >
-                                        <TrendingUpIcon sx={{ fontSize: 40 }} />
+                                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+                                    <Box>
+                                        <Typography variant="body2" color="text.secondary">{label}</Typography>
+                                        {isLoading ? <Skeleton width={56} height={44} /> :
+                                            <Typography variant="h4" sx={{ mt: 0.5 }}>{value?.toLocaleString() ?? '—'}</Typography>}
                                     </Box>
-                                    {isLoading ? (
-                                        <Skeleton width={60} height={48} sx={{ mx: 'auto' }} />
-                                    ) : (
-                                        <Typography variant="h3" fontWeight={600}>
-                                            {stats?.todayAttendance?.percentage || 0}%
-                                        </Typography>
-                                    )}
-                                    <Typography color="text.secondary">Attendance Rate</Typography>
-                                    {!isLoading && (
-                                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                                            {stats?.todayAttendance?.present || 0} of {stats?.todayAttendance?.total || 0} students present
-                                        </Typography>
-                                    )}
-                                </Box>
+                                    <Box sx={{ display: 'grid', placeItems: 'center', width: 42, height: 42, flexShrink: 0, bgcolor: bg, color: 'primary.main', borderRadius: 2 }}><Icon fontSize="small" /></Box>
+                                </Stack>
                             </CardContent>
                         </Card>
                     </Grid>
+                ))}
+            </Grid>}
+            {!platform && <Stack component="section" spacing={1.5}>
+                <Typography component="h2" variant="h6">Quick access</Typography>
+                <Grid container spacing={2}>
+                    {actions.map(({ label, href, icon: Icon }) => (
+                        <Grid item key={href} xs={12} sm={6} lg={4}>
+                            <Button component={Link} href={href} variant="outlined" fullWidth startIcon={<Icon />} endIcon={<ArrowForward />}
+                                sx={{ py: 1.7, justifyContent: 'flex-start', bgcolor: 'background.paper', '& .MuiButton-endIcon': { ml: 'auto' } }}>{label}</Button>
+                        </Grid>
+                    ))}
                 </Grid>
-            </Box>
-        </Box>
+            </Stack>}
+            {!learner && !isError && <Card component="section"><CardContent sx={{ p: 3 }}>
+                <Typography component="h2" variant="h6">Today's Attendance</Typography>
+                {isLoading ? <Skeleton height={80} /> : today?.total ? <>
+                    <Typography variant="h4" sx={{ mt: 2 }}>{today.percentage}%</Typography>
+                    <LinearProgress variant="determinate" value={today.percentage} sx={{ height: 8, borderRadius: 4, mt: 1.5 }} />
+                    <Typography color="text.secondary" variant="body2" sx={{ mt: 1 }}>{today.present} of {today.total} records marked present</Typography>
+                </> : <Typography color="text.secondary" sx={{ mt: 1 }}>No attendance recorded today.</Typography>}
+            </CardContent></Card>}
+        </Stack>
     );
 }

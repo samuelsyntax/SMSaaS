@@ -15,6 +15,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
             ignoreExpiration: false,
             secretOrKey: configService.get<string>('JWT_SECRET'),
+            audience: 'smsaas-api',
         });
     }
 
@@ -30,10 +31,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
                 schoolId: true,
                 isActive: true,
                 deletedAt: true,
+                school: { select: { isActive: true, deletedAt: true } },
             },
         });
 
-        if (!user || !user.isActive || user.deletedAt) {
+        if (!user || !user.isActive || user.deletedAt ||
+            (user.role !== 'SUPER_ADMIN' && (!user.school?.isActive || user.school.deletedAt))) {
             throw new UnauthorizedException('User not found or inactive');
         }
 

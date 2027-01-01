@@ -32,12 +32,12 @@ export class CreateExamDto {
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
-    termId?: string;
+    termId?: string | null;
 
     @ApiPropertyOptional()
     @IsOptional()
     @IsDateString()
-    date?: string;
+    date?: string | null;
 
     @ApiPropertyOptional({ description: 'Duration in minutes' })
     @IsOptional()

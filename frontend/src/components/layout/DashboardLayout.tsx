@@ -2,6 +2,9 @@
 
 import { useState, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import {
     Box,
     Drawer,
@@ -41,7 +44,7 @@ import {
 import { useAuthStore } from '@/lib/store';
 import { Role } from '@/types';
 
-const drawerWidth = 260;
+const drawerWidth = 244;
 
 interface NavItem {
     title: string;
@@ -132,6 +135,13 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     const router = useRouter();
     const pathname = usePathname();
     const { user, logout } = useAuthStore();
+    const queryClient = useQueryClient();
+    const { data: school } = useQuery({
+        queryKey: ['current-school', user?.schoolId],
+        queryFn: async () => (await api.getCurrentSchool()).data,
+        enabled: !!user?.schoolId && user.role !== 'SUPER_ADMIN',
+    });
+    const workspaceName = user?.role === 'SUPER_ADMIN' ? 'Platform administration' : school?.name || 'School workspace';
 
     const handleDrawerToggle = () => {
         setMobileOpen(!mobileOpen);
@@ -147,7 +157,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
     const handleLogout = async () => {
         await logout();
-        router.push('/login');
+        queryClient.clear();
+        router.replace('/login');
     };
 
     const filteredNavItems = navItems.filter(
@@ -156,33 +167,36 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
     const drawer = (
         <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-            <Toolbar sx={{ justifyContent: 'space-between' }}>
-                <Typography variant="h6" noWrap component="div" sx={{ fontWeight: 700 }}>
-                    SMS
-                </Typography>
+            <Toolbar sx={{ justifyContent: 'space-between', minHeight: { sm: 76 } }}>
+                <Box component={Link} href="/dashboard" sx={{ display: 'flex', gap: 1.25, alignItems: 'center', color: 'inherit', textDecoration: 'none' }}>
+                    <SchoolIcon sx={{ p: 0.7, width: 34, height: 34, borderRadius: 1.5, bgcolor: 'primary.main', color: 'white' }} />
+                    <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 800 }}>SMSaaS</Typography>
+                </Box>
                 {isMobile && (
-                    <IconButton onClick={handleDrawerToggle}>
+                    <IconButton aria-label="Close navigation" onClick={handleDrawerToggle}>
                         <ChevronLeftIcon />
                     </IconButton>
                 )}
             </Toolbar>
             <Divider />
-            <List sx={{ flex: 1, px: 1 }}>
+            <List sx={{ flex: 1, px: 1.5, py: 2 }}>
                 {filteredNavItems.map((item) => (
                     <ListItem key={item.path} disablePadding sx={{ mb: 0.5 }}>
                         <ListItemButton
+                            component={Link}
+                            href={item.path}
+                            aria-current={pathname === item.path ? 'page' : undefined}
                             selected={pathname === item.path}
                             onClick={() => {
-                                router.push(item.path);
                                 if (isMobile) setMobileOpen(false);
                             }}
                             sx={{
                                 borderRadius: 2,
                                 '&.Mui-selected': {
-                                    backgroundColor: 'primary.main',
-                                    color: 'white',
-                                    '& .MuiListItemIcon-root': { color: 'white' },
-                                    '&:hover': { backgroundColor: 'primary.dark' },
+                                    backgroundColor: 'primary.light',
+                                    color: 'primary.dark',
+                                    '& .MuiListItemIcon-root': { color: 'primary.main' },
+                                    '&:hover': { backgroundColor: 'primary.light' },
                                 },
                             }}
                         >
@@ -193,16 +207,18 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 ))}
             </List>
             <Divider />
-            <List sx={{ px: 1 }}>
+            <List sx={{ px: 1.5, pb: 2 }}>
                 <ListItem disablePadding>
                     <ListItemButton
-                        onClick={() => router.push('/settings')}
+                        component={Link}
+                        href="/profile"
+                        onClick={() => setMobileOpen(false)}
                         sx={{ borderRadius: 2 }}
                     >
                         <ListItemIcon sx={{ minWidth: 40 }}>
                             <SettingsIcon />
                         </ListItemIcon>
-                        <ListItemText primary="Settings" />
+                        <ListItemText primary="My account" />
                     </ListItemButton>
                 </ListItem>
             </List>
@@ -233,9 +249,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                     >
                         <MenuIcon />
                     </IconButton>
+                    <Typography noWrap variant="body2" fontWeight={650} sx={{ minWidth: 0 }}>{workspaceName}</Typography>
                     <Box sx={{ flexGrow: 1 }} />
                     <Tooltip title="Account">
-                        <IconButton onClick={handleMenuOpen} sx={{ p: 0 }}>
+                        <IconButton aria-label="Account" aria-haspopup="menu" aria-expanded={Boolean(anchorEl)} onClick={handleMenuOpen} sx={{ p: 0 }}>
                             <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main' }}>
                                 {user?.firstName?.[0]}
                                 {user?.lastName?.[0]}
@@ -266,6 +283,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             </AppBar>
             <Box
                 component="nav"
+                aria-label="Workspace navigation"
                 sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}
             >
                 {/* Mobile drawer */}
@@ -279,6 +297,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                         '& .MuiDrawer-paper': {
                             boxSizing: 'border-box',
                             width: drawerWidth,
+                            borderRight: '1px solid',
+                            borderColor: 'divider',
                         },
                     }}
                 >
@@ -292,6 +312,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                         '& .MuiDrawer-paper': {
                             boxSizing: 'border-box',
                             width: drawerWidth,
+                            borderRight: '1px solid',
+                            borderColor: 'divider',
                         },
                     }}
                     open
@@ -303,7 +325,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 component="main"
                 sx={{
                     flexGrow: 1,
-                    p: 3,
+                    p: { xs: 2, sm: 3, lg: 4 },
+                    minWidth: 0,
                     width: { md: `calc(100% - ${drawerWidth}px)` },
                     minHeight: '100vh',
                     bgcolor: 'background.default',

@@ -26,15 +26,16 @@ export function useRouteGuard() {
     const router = useRouter();
     const pathname = usePathname();
     const { user, isHydrated } = useAuthStore();
+    const allowedRoles = routePermissions[pathname];
+    const canAccess = !!user && (!allowedRoles || allowedRoles.includes(user.role));
 
     useEffect(() => {
         if (!isHydrated || !user) return;
 
-        const allowedRoles = routePermissions[pathname];
-
-        // If route has defined permissions and user role is not allowed
-        if (allowedRoles && !allowedRoles.includes(user.role as Role)) {
+        if (!canAccess) {
             router.replace('/dashboard');
         }
-    }, [pathname, user, isHydrated, router]);
+    }, [canAccess, user, isHydrated, router]);
+
+    return canAccess;
 }

@@ -31,6 +31,7 @@ export class AuthService {
                 schoolId: true,
                 isActive: true,
                 deletedAt: true,
+                school: { select: { isActive: true, deletedAt: true } },
             },
         });
 
@@ -38,7 +39,7 @@ export class AuthService {
             throw new UnauthorizedException('Invalid credentials');
         }
 
-        if (!user.isActive) {
+        if (!user.isActive || (user.role !== 'SUPER_ADMIN' && (!user.school?.isActive || user.school.deletedAt))) {
             throw new UnauthorizedException('Account is deactivated');
         }
 
@@ -58,7 +59,7 @@ export class AuthService {
 
     async refreshToken(refreshToken: string): Promise<TokenResponse> {
         try {
-            const payload = this.jwtService.verify<JwtPayload>(refreshToken);
+            const payload = this.jwtService.verify<JwtPayload>(refreshToken, { audience: 'smsaas-refresh' });
 
             const user = await this.prisma.user.findUnique({
                 where: { id: payload.sub },
@@ -72,10 +73,12 @@ export class AuthService {
                     isActive: true,
                     deletedAt: true,
                     refreshToken: true,
+                    school: { select: { isActive: true, deletedAt: true } },
                 },
             });
 
-            if (!user || !user.isActive || user.deletedAt) {
+            if (!user || !user.isActive || user.deletedAt ||
+                (user.role !== 'SUPER_ADMIN' && (!user.school?.isActive || user.school.deletedAt))) {
                 throw new UnauthorizedException('Invalid refresh token');
             }
 
@@ -126,7 +129,7 @@ export class AuthService {
 
         await this.prisma.user.update({
             where: { id: userId },
-            data: { password: hashedPassword },
+            data: { password: hashedPassword, refreshToken: null },
         });
 
         return { message: 'Password changed successfully' };
@@ -135,7 +138,19 @@ export class AuthService {
     async getProfile(userId: string): Promise<AuthenticatedUser> {
         const user = await this.prisma.user.findUnique({
             where: { id: userId },
-            include: {
+            select: {
+                id: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+                role: true,
+                schoolId: true,
+                phone: true,
+                avatar: true,
+                isActive: true,
+                lastLoginAt: true,
+                createdAt: true,
+                updatedAt: true,
                 teacherProfile: {
                     include: {
                         teachingAssignments: {
@@ -180,10 +195,10 @@ export class AuthService {
         };
 
         const expiresIn = this.configService.get('JWT_EXPIRES_IN') || '7d';
-        const accessToken = this.jwtService.sign(payload, { expiresIn });
+        const accessToken = this.jwtService.sign(payload, { expiresIn, audience: 'smsaas-api' });
 
         // Refresh token has longer expiry
-        const refreshToken = this.jwtService.sign(payload, { expiresIn: '30d' });
+        const refreshToken = this.jwtService.sign(payload, { expiresIn: '30d', audience: 'smsaas-refresh' });
 
         // Store refresh token
         await this.prisma.user.update({

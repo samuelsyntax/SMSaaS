@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sms_dev
+      POSTGRES_USER: sms_local
+      POSTGRES_PASSWORD: sms_local_dev
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - sms-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sms_local -d sms_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  sms-postgres:

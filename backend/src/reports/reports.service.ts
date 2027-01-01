@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuthenticatedUser, Role, PaymentStatus, AttendanceStatus } from '../common/types';
 import { AttendanceReportData, GradeReportData, FinancialReportData } from '../common/types';
@@ -105,7 +105,11 @@ export class ReportsService {
         const schoolId = currentUser.role === Role.SUPER_ADMIN ? undefined : currentUser.schoolId;
 
         const student = await this.prisma.student.findFirst({
-            where: { id: studentId, ...(schoolId && { schoolId }) },
+            where: {
+                id: studentId, deletedAt: null, ...(schoolId && { schoolId }),
+                ...(currentUser.role === Role.STUDENT && { userId: currentUser.id }),
+                ...(currentUser.role === Role.PARENT && { parentLinks: { some: { parent: { userId: currentUser.id } } } }),
+            },
             include: {
                 user: { select: { firstName: true, lastName: true } },
                 currentClass: { select: { name: true } },
@@ -113,7 +117,7 @@ export class ReportsService {
         });
 
         if (!student) {
-            throw new Error('Student not found');
+            throw new NotFoundException('Student not found');
         }
 
         const grades = await this.prisma.grade.findMany({

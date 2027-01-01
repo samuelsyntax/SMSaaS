@@ -10,6 +10,24 @@ const apiClient: AxiosInstance = axios.create({
     },
 });
 
+let pendingRefresh: Promise<string> | undefined;
+
+function refreshAccessToken(refreshToken: string) {
+    if (!pendingRefresh) {
+        pendingRefresh = axios.post(`${API_BASE_URL}/auth/refresh`, { refreshToken })
+            .then(({ data }) => {
+                if (localStorage.getItem('refreshToken') !== refreshToken) {
+                    throw new Error('Session has changed');
+                }
+                localStorage.setItem('accessToken', data.accessToken);
+                localStorage.setItem('refreshToken', data.refreshToken);
+                return data.accessToken as string;
+            })
+            .finally(() => { pendingRefresh = undefined; });
+    }
+    return pendingRefresh;
+}
+
 // Request interceptor for adding auth token
 apiClient.interceptors.request.use(
     (config: InternalAxiosRequestConfig) => {
@@ -28,39 +46,36 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
-        const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+        const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
 
         // Handle 401 errors (token expired)
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        if (typeof window !== 'undefined' && error.response?.status === 401 && originalRequest &&
+            !originalRequest._retry && !['/auth/login', '/auth/logout', '/auth/refresh'].includes(originalRequest.url || '')) {
             originalRequest._retry = true;
 
             const refreshToken = localStorage.getItem('refreshToken');
+            const accessToken = localStorage.getItem('accessToken');
+            if (accessToken && originalRequest.headers.Authorization !== `Bearer ${accessToken}`) {
+                return apiClient(originalRequest);
+            }
+
             if (refreshToken) {
                 try {
-                    const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-                        refreshToken,
-                    });
-
-                    const { accessToken, refreshToken: newRefreshToken } = response.data;
-                    localStorage.setItem('accessToken', accessToken);
-                    localStorage.setItem('refreshToken', newRefreshToken);
-
-                    if (originalRequest.headers) {
-                        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-                    }
-
+                    await refreshAccessToken(refreshToken);
                     return apiClient(originalRequest);
                 } catch (refreshError) {
-                    // Refresh failed, clear tokens and redirect to login
-                    localStorage.removeItem('accessToken');
-                    localStorage.removeItem('refreshToken');
-                    localStorage.removeItem('user');
-                    window.location.href = '/login';
+                    if (localStorage.getItem('refreshToken') !== refreshToken) {
+                        return Promise.reject(error);
+                    }
+                    if (!axios.isAxiosError(refreshError) || refreshError.response?.status !== 401) {
+                        return Promise.reject(refreshError);
+                    }
                 }
-            } else {
-                // No refresh token, redirect to login
-                window.location.href = '/login';
             }
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            localStorage.removeItem('auth-storage');
+            window.location.replace('/login');
         }
 
         return Promise.reject(error);
@@ -88,6 +103,8 @@ export const api = {
     getSchools: (params?: object) => apiClient.get('/schools', { params }),
     getSchool: (id: string) => apiClient.get(`/schools/${id}`),
     createSchool: (data: object) => apiClient.post('/schools', data),
+    provisionSchool: (data: object) => apiClient.post('/schools/provision', data),
+    getCurrentSchool: () => apiClient.get('/schools/current'),
     updateSchool: (id: string, data: object) => apiClient.patch(`/schools/${id}`, data),
     deleteSchool: (id: string) => apiClient.delete(`/schools/${id}`),
 
@@ -135,6 +152,7 @@ export const api = {
 
     // Exams
     getExams: (params?: object) => apiClient.get('/exams', { params }),
+    getExamAcademicYears: () => apiClient.get('/exams/academic-years'),
     getExam: (id: string) => apiClient.get(`/exams/${id}`),
     createExam: (data: object) => apiClient.post('/exams', data),
     updateExam: (id: string, data: object) => apiClient.patch(`/exams/${id}`, data),

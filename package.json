@@ -7,6 +7,8 @@
     "backend:dev": "cd backend && npm run dev",
     "frontend:dev": "cd frontend && npm run dev",
     "dev": "concurrently \"npm run backend:dev\" \"npm run frontend:dev\"",
+    "dev:local": "concurrently -k \"npm --prefix backend run dev:local\" \"npm --prefix frontend run dev -- --hostname 127.0.0.1\"",
+    "local:setup": "node scripts/setup-local.cjs",
     "backend:build": "cd backend && npm run build",
     "frontend:build": "cd frontend && npm run build",
     "build": "npm run backend:build && npm run frontend:build",

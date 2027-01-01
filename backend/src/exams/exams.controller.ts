@@ -38,6 +38,12 @@ export class ExamsController {
         return this.examsService.findAll(pagination, currentUser, { subjectId, academicYearId, type });
     }
 
+    @Get('academic-years')
+    @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN, Role.TEACHER)
+    getAcademicYears(@CurrentUser() currentUser: AuthenticatedUser) {
+        return this.examsService.getAcademicYears(currentUser);
+    }
+
     @Get(':id')
     @Roles(Role.SUPER_ADMIN, Role.SCHOOL_ADMIN, Role.TEACHER, Role.STUDENT, Role.PARENT)
     @ApiOperation({ summary: 'Get exam by ID' })

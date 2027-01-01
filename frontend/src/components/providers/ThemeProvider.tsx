@@ -8,45 +8,48 @@ const theme = createTheme({
     palette: {
         mode: 'light',
         primary: {
-            main: '#1976d2',
-            light: '#42a5f5',
-            dark: '#1565c0',
+            main: '#183f34',
+            light: '#e6f1e9',
+            dark: '#102d26',
         },
         secondary: {
-            main: '#9c27b0',
-            light: '#ba68c8',
-            dark: '#7b1fa2',
+            main: '#86522e',
+            light: '#fbebd6',
+            dark: '#614022',
         },
         background: {
-            default: '#f5f5f5',
+            default: '#f6f7f2',
             paper: '#ffffff',
         },
     },
     typography: {
-        fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+        fontFamily: '"Inter", "Aptos", "Segoe UI", sans-serif',
         h1: { fontWeight: 600 },
         h2: { fontWeight: 600 },
         h3: { fontWeight: 600 },
-        h4: { fontWeight: 600 },
+        h4: { fontWeight: 700, letterSpacing: '-0.04em' },
         h5: { fontWeight: 600 },
         h6: { fontWeight: 600 },
     },
     shape: {
-        borderRadius: 8,
+        borderRadius: 12,
     },
     components: {
         MuiButton: {
             styleOverrides: {
                 root: {
                     textTransform: 'none',
-                    fontWeight: 500,
+                    fontWeight: 650,
+                    boxShadow: 'none',
+                    '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: 3 },
                 },
             },
         },
         MuiCard: {
             styleOverrides: {
                 root: {
-                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
+                    border: '1px solid #dce4dc',
+                    boxShadow: '0 4px 12px rgba(24, 45, 37, 0.03)',
                 },
             },
         },

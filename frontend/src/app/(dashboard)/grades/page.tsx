@@ -138,7 +138,7 @@ export default function GradesPage() {
             prev.map((entry) => {
                 if (entry.studentId === studentId) {
                     const grade = marks !== '' && selectedExamData
-                        ? calculateLetterGrade(marks, selectedExamData.maxMarks)
+                        ? calculateLetterGrade(marks, selectedExamData.totalMarks)
                         : '';
                     return { ...entry, marks, grade };
                 }
@@ -230,7 +230,7 @@ export default function GradesPage() {
                                                 <TableCell>{grade.exam?.name}</TableCell>
                                                 <TableCell>{grade.exam?.subject?.name}</TableCell>
                                                 <TableCell align="center">{grade.marksObtained}</TableCell>
-                                                <TableCell align="center">{grade.exam?.maxMarks}</TableCell>
+                                                <TableCell align="center">{grade.exam?.totalMarks}</TableCell>
                                                 <TableCell align="center">
                                                     <Chip
                                                         label={grade.letterGrade}
@@ -304,7 +304,7 @@ export default function GradesPage() {
 
                         {selectedExamData && (
                             <Chip
-                                label={`Max Marks: ${selectedExamData.maxMarks} | Pass: ${selectedExamData.passingMarks}`}
+                                label={`Max Marks: ${selectedExamData.totalMarks} | Pass: ${selectedExamData.passingMarks}`}
                                 variant="outlined"
                             />
                         )}
@@ -337,7 +337,7 @@ export default function GradesPage() {
                                     <TableRow>
                                         <TableCell>Roll No.</TableCell>
                                         <TableCell>Name</TableCell>
-                                        <TableCell align="center">Marks (/{selectedExamData?.maxMarks})</TableCell>
+                                        <TableCell align="center">Marks (/{selectedExamData?.totalMarks})</TableCell>
                                         <TableCell align="center">Grade</TableCell>
                                         <TableCell align="center">Status</TableCell>
                                     </TableRow>
@@ -359,7 +359,7 @@ export default function GradesPage() {
                                                                 e.target.value === '' ? '' : Number(e.target.value)
                                                             )
                                                         }
-                                                        inputProps={{ min: 0, max: selectedExamData?.maxMarks }}
+                                                        inputProps={{ min: 0, max: selectedExamData?.totalMarks }}
                                                         sx={{ width: 80 }}
                                                     />
                                                 ) : (

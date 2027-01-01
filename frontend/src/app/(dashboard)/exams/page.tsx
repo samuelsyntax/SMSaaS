@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+    Alert,
     Box,
     Typography,
     Button,
@@ -23,51 +24,43 @@ import {
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
-import { useRouter } from 'next/navigation';
+import { isAxiosError } from 'axios';
 import { useAuthStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { ExamType } from '@/types';
 
 interface ExamFormData {
     name: string;
-    examType: ExamType;
+    type: ExamType;
     subjectId: string;
-    classId: string;
-    examDate: string;
-    startTime: string;
+    academicYearId: string;
+    termId: string;
+    date: string;
     duration: number;
-    maxMarks: number;
+    totalMarks: number;
     passingMarks: number;
 }
+
+type ExamPayload = Omit<ExamFormData, 'termId'> & { termId: string | null };
 
 interface Exam {
     id: string;
     name: string;
-    examType: ExamType;
-    examDate: string;
-    startTime: string;
+    type: ExamType;
+    date: string;
     duration: number;
-    maxMarks: number;
+    totalMarks: number;
     passingMarks: number;
+    subjectId: string;
+    academicYearId: string;
+    termId: string | null;
     subject: { name: string; code: string };
-    class: { name: string; grade: string };
+    academicYear: { name: string };
 }
 
 export default function ExamsPage() {
     const queryClient = useQueryClient();
-    const router = useRouter();
-    const { user, isHydrated } = useAuthStore();
-
-    // RBAC check - Teachers and above can view, only admin can create
-    if (isHydrated && user && !['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].includes(user.role)) {
-        router.push('/dashboard');
-        return null;
-    }
-
-    if (!isHydrated) {
-        return null;
-    }
-
+    const user = useAuthStore((state) => state.user);
     const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'SCHOOL_ADMIN';
     const canEdit = isAdmin || user?.role === 'TEACHER';
 
@@ -75,7 +68,7 @@ export default function ExamsPage() {
     const [editingExam, setEditingExam] = useState<Exam | null>(null);
     const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 });
 
-    const { control, handleSubmit, reset, formState: { errors } } = useForm<ExamFormData>();
+    const { control, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<ExamFormData>();
 
     // Fetch exams
     const { data, isLoading } = useQuery({
@@ -92,23 +85,21 @@ export default function ExamsPage() {
     // Fetch subjects for dropdown
     const { data: subjectsData } = useQuery({
         queryKey: ['subjects-all'],
+        enabled: canEdit && openDialog,
         queryFn: async () => {
             const response = await api.getSubjects({ page: 1, limit: 100 });
             return response.data;
         },
     });
 
-    // Fetch classes for dropdown
-    const { data: classesData } = useQuery({
-        queryKey: ['classes-all'],
-        queryFn: async () => {
-            const response = await api.getClasses({ page: 1, limit: 100 });
-            return response.data;
-        },
+    const { data: years } = useQuery<{ id: string; name: string; school: { name: string }; terms: { id: string; name: string }[] }[]>({
+        queryKey: ['exam-academic-years', user?.schoolId],
+        queryFn: async () => (await api.getExamAcademicYears()).data,
+        enabled: canEdit && openDialog,
     });
 
     const createMutation = useMutation({
-        mutationFn: (data: ExamFormData) => api.createExam(data),
+        mutationFn: (data: ExamPayload) => api.createExam(data),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['exams'] });
             handleCloseDialog();
@@ -116,7 +107,7 @@ export default function ExamsPage() {
     });
 
     const updateMutation = useMutation({
-        mutationFn: ({ id, data }: { id: string; data: ExamFormData }) =>
+        mutationFn: ({ id, data }: { id: string; data: ExamPayload }) =>
             api.updateExam(id, data),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['exams'] });
@@ -132,28 +123,32 @@ export default function ExamsPage() {
     });
 
     const handleOpenDialog = (exam?: Exam) => {
+        createMutation.reset();
+        updateMutation.reset();
         if (exam) {
             setEditingExam(exam);
             reset({
                 name: exam.name,
-                examType: exam.examType,
-                examDate: exam.examDate.split('T')[0],
-                startTime: exam.startTime,
+                type: exam.type,
+                date: exam.date?.slice(0, 10) ?? '',
+                subjectId: exam.subjectId,
+                academicYearId: exam.academicYearId,
+                termId: exam.termId ?? '',
                 duration: exam.duration,
-                maxMarks: exam.maxMarks,
+                totalMarks: exam.totalMarks,
                 passingMarks: exam.passingMarks,
             });
         } else {
             setEditingExam(null);
             reset({
                 name: '',
-                examType: 'QUIZ',
+                type: 'QUIZ',
                 subjectId: '',
-                classId: '',
-                examDate: '',
-                startTime: '09:00',
+                academicYearId: '',
+                termId: '',
+                date: '',
                 duration: 60,
-                maxMarks: 100,
+                totalMarks: 100,
                 passingMarks: 40,
             });
         }
@@ -167,10 +162,17 @@ export default function ExamsPage() {
     };
 
     const onSubmit = (formData: ExamFormData) => {
+        const payload = {
+            ...formData,
+            termId: formData.termId || null,
+            duration: Number(formData.duration),
+            totalMarks: Number(formData.totalMarks),
+            passingMarks: Number(formData.passingMarks),
+        };
         if (editingExam) {
-            updateMutation.mutate({ id: editingExam.id, data: formData });
+            updateMutation.mutate({ id: editingExam.id, data: payload });
         } else {
-            createMutation.mutate(formData);
+            createMutation.mutate(payload);
         }
     };
 
@@ -200,7 +202,7 @@ export default function ExamsPage() {
     const columns: GridColDef[] = [
         { field: 'name', headerName: 'Exam Name', width: 200 },
         {
-            field: 'examType',
+            field: 'type',
             headerName: 'Type',
             width: 120,
             renderCell: (params: GridRenderCellParams) => (
@@ -218,19 +220,19 @@ export default function ExamsPage() {
             valueGetter: (params) => params.row.subject?.name || '-',
         },
         {
-            field: 'class',
-            headerName: 'Class',
+            field: 'academicYear',
+            headerName: 'Academic year',
             width: 120,
-            valueGetter: (params) => params.row.class?.name || '-',
+            valueGetter: (params) => params.row.academicYear?.name || '-',
         },
         {
-            field: 'examDate',
+            field: 'date',
             headerName: 'Date',
             width: 120,
-            valueGetter: (params) => new Date(params.value).toLocaleDateString(),
+            valueGetter: (params) => params.value ? new Date(params.value).toLocaleDateString(undefined, { timeZone: 'UTC' }) : '?',
         },
         { field: 'duration', headerName: 'Duration (min)', width: 120 },
-        { field: 'maxMarks', headerName: 'Max Marks', width: 100 },
+        { field: 'totalMarks', headerName: 'Max Marks', width: 100 },
         ...(canEdit
             ? [
                 {
@@ -258,6 +260,9 @@ export default function ExamsPage() {
             ]
             : []),
     ];
+
+    const mutationError = createMutation.error ?? updateMutation.error;
+    const serverMessage = isAxiosError(mutationError) ? mutationError.response?.data?.message : null;
 
     return (
         <Box>
@@ -294,6 +299,7 @@ export default function ExamsPage() {
                     <DialogTitle>{editingExam ? 'Edit Exam' : 'Schedule New Exam'}</DialogTitle>
                     <DialogContent>
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+                            {mutationError && <Alert severity="error">{Array.isArray(serverMessage) ? serverMessage.join('. ') : serverMessage || 'The exam could not be saved.'}</Alert>}
                             <Controller
                                 name="name"
                                 control={control}
@@ -304,11 +310,11 @@ export default function ExamsPage() {
                             />
 
                             <Controller
-                                name="examType"
+                                name="type"
                                 control={control}
                                 rules={{ required: 'Exam type is required' }}
                                 render={({ field }) => (
-                                    <FormControl fullWidth error={!!errors.examType}>
+                                    <FormControl fullWidth error={!!errors.type}>
                                         <InputLabel>Exam Type</InputLabel>
                                         <Select {...field} label="Exam Type">
                                             <MenuItem value="QUIZ">Quiz</MenuItem>
@@ -340,40 +346,43 @@ export default function ExamsPage() {
                             />
 
                             <Controller
-                                name="classId"
+                                name="academicYearId"
                                 control={control}
-                                rules={{ required: 'Class is required' }}
+                                rules={{ required: 'Academic year is required' }}
                                 render={({ field }) => (
-                                    <FormControl fullWidth error={!!errors.classId}>
-                                        <InputLabel>Class</InputLabel>
-                                        <Select {...field} label="Class">
-                                            {classesData?.data?.map((cls: any) => (
-                                                <MenuItem key={cls.id} value={cls.id}>
-                                                    {cls.name} ({cls.grade})
-                                                </MenuItem>
-                                            ))}
-                                        </Select>
-                                    </FormControl>
+                                    <TextField {...field} select label="Academic year" error={!!errors.academicYearId}
+                                        onChange={(event) => { field.onChange(event); setValue('termId', ''); }}
+                                        helperText={errors.academicYearId?.message ||
+                                            (years?.length === 0 ? 'Set up an academic year before scheduling an exam.' : '')} fullWidth>
+                                        <MenuItem value="" disabled>Choose an academic year</MenuItem>
+                                        {years?.map((year) => (
+                                            <MenuItem key={year.id} value={year.id}>
+                                                {user?.role === 'SUPER_ADMIN' ? year.school.name + ' ? ' : ''}{year.name}
+                                            </MenuItem>
+                                        ))}
+                                    </TextField>
                                 )}
                             />
 
+                            <Controller name="termId" control={control} render={({ field }) => (
+                                <TextField {...field} select label="Term" fullWidth>
+                                    <MenuItem value="">No term</MenuItem>
+                                    {years?.find((year) => year.id === watch('academicYearId'))?.terms.map((term) => (
+                                        <MenuItem key={term.id} value={term.id}>{term.name}</MenuItem>
+                                    ))}
+                                </TextField>
+                            )} />
+
                             <Controller
-                                name="examDate"
+                                name="date"
                                 control={control}
                                 rules={{ required: 'Exam date is required' }}
                                 render={({ field }) => (
-                                    <TextField {...field} label="Exam Date" type="date" InputLabelProps={{ shrink: true }} error={!!errors.examDate} helperText={errors.examDate?.message} fullWidth />
+                                    <TextField {...field} label="Exam Date" type="date" InputLabelProps={{ shrink: true }} error={!!errors.date} helperText={errors.date?.message} fullWidth />
                                 )}
                             />
 
                             <Box sx={{ display: 'flex', gap: 2 }}>
-                                <Controller
-                                    name="startTime"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <TextField {...field} label="Start Time" type="time" InputLabelProps={{ shrink: true }} fullWidth />
-                                    )}
-                                />
                                 <Controller
                                     name="duration"
                                     control={control}
@@ -386,11 +395,11 @@ export default function ExamsPage() {
 
                             <Box sx={{ display: 'flex', gap: 2 }}>
                                 <Controller
-                                    name="maxMarks"
+                                    name="totalMarks"
                                     control={control}
                                     rules={{ required: 'Max marks is required', min: 1 }}
                                     render={({ field }) => (
-                                        <TextField {...field} label="Max Marks" type="number" error={!!errors.maxMarks} fullWidth />
+                                        <TextField {...field} label="Max Marks" type="number" error={!!errors.totalMarks} fullWidth />
                                     )}
                                 />
                                 <Controller

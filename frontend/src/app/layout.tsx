@@ -3,8 +3,8 @@ import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 
 export const metadata: Metadata = {
-    title: 'School Management System',
-    description: 'Multi-tenant School Management System',
+    title: 'SMSaaS | School portals',
+    description: 'Create institution portals and manage academic records, attendance and fees.',
 };
 
 export default function RootLayout({
@@ -12,7 +12,6 @@ export default function RootLayout({
 }: {
     children: React.ReactNode;
 }) {
-    // Trigger rebuild to fix context
     return (
         <html lang="en">
             <body>
