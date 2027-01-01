@@ -1,10 +1,10 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { Box, Button, Container, Stack, Typography } from '@mui/material';
 import { ArrowForward, ArrowOutward, CalendarMonthOutlined, HubOutlined, MenuBookOutlined } from '@mui/icons-material';
 import { Brand } from '@/components/layout/Brand';
+import { PortalIllustration } from '@/components/layout/PortalIllustration';
 import { displayFont } from '@/components/providers/ThemeProvider';
 import { useAuthStore } from '@/lib/store';
 
@@ -45,9 +45,8 @@ export default function Home() {
                         </Button>
                     </Box>
                     <Box sx={{ position: 'relative', overflow: 'hidden', isolation: 'isolate', borderRadius: { xs: '18px', md: '24px' },
-                        bgcolor: '#dfd7c6', aspectRatio: { xs: '1.45', sm: '1.65', md: '1.26' } }}>
-                        <Image src="/images/campus-courtyard.webp" alt="Students crossing the courtyard of a contemporary learning campus"
-                            fill priority sizes="(min-width: 1440px) 720px, (min-width: 900px) 52vw, 95vw" style={{ objectFit: 'cover', objectPosition: '54% 54%' }} />
+                        aspectRatio: { xs: '1.45', sm: '1.65', md: '1.26' } }}>
+                        <PortalIllustration />
                     </Box>
                 </Box>
                 <Box component="section" id="capabilities" aria-labelledby="capabilities-title" sx={{ pb: { xs: 5, md: 7 }, scrollMarginTop: 24 }}>

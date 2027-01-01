@@ -1,12 +1,12 @@
 'use client';
 
-import Image from 'next/image';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Box, Button, IconButton, InputAdornment, Stack, TextField, Typography } from '@mui/material';
 import { ArrowForward, Visibility, VisibilityOff } from '@mui/icons-material';
 import { useAuthStore } from '@/lib/store';
 import { Brand } from '@/components/layout/Brand';
+import { PortalIllustration } from '@/components/layout/PortalIllustration';
 import { displayFont } from '@/components/providers/ThemeProvider';
 
 export default function LoginPage() {
@@ -63,10 +63,8 @@ export default function LoginPage() {
                     </Box>
                 </Stack>
             </Box>
-            <Box aria-hidden="true" sx={{ display: { xs: 'none', md: 'block' }, position: 'relative', overflow: 'hidden', borderRadius: '21px',
-                bgcolor: '#dfd7c6', minHeight: 580 }}>
-                <Image src="/images/campus-courtyard.webp" alt="" fill sizes="(min-width: 900px) 100vw, 1px"
-                    style={{ objectFit: 'cover', objectPosition: '64% center' }} />
+            <Box sx={{ display: { xs: 'none', md: 'block' }, position: 'relative', overflow: 'hidden', borderRadius: '21px', minHeight: 580 }}>
+                <PortalIllustration />
             </Box>
         </Box>
     );
